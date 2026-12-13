@@ -12,8 +12,9 @@ import { syllabusBridge } from './features/accountability/voiceos/syllabusBridge
 import {mountMcpEndpoint} from './features/accountability/voiceos/httpEndpoint';
 import type { ServiceName } from '../shared/services';
 import {calendarConnections} from './core/calendarConnections';
+import {decodeBootstrap} from './core/bootstrap';
 
-const store = await openStore();
+const store = await openStore(undefined,{dateMode:process.env.NODE_ENV==='test'&&process.env.MOTION_TEST_CLOCK==='stored'?'stored':'live',...(process.env.MOTION_BOOTSTRAP_SNAPSHOT?{bootstrap:decodeBootstrap(process.env.MOTION_BOOTSTRAP_SNAPSHOT)}:{})});
 
 const app = express();
 app.use(express.json({ limit: '15mb' }));

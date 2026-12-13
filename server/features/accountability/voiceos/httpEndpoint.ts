@@ -32,9 +32,8 @@ export function mountMcpEndpoint(app:Express){
     if(req.method!=='POST'||!isInitializeRequest(req.body)){res.status(400).json({error:'Initialize a new MCP session first.'});return;}
     for(const [key,value] of sessions)if(Date.now()-value.touched>30*60_000){sessions.delete(key);void value.transport.close();}
     if(sessions.size>=40){res.status(503).json({error:'Too many MCP sessions. Retry later.'});return;}
-    const server=createMcpServer(undefined,async(tool,data,services)=>{
+    const server=createMcpServer(undefined,async(tool,data,_services,ctx)=>{
      if(['get_workspace','read_pending_syllabus','stage_syllabus_review'].includes(tool.name))return;
-     const ctx=await services.getStudentContext({});
      activity.push({id:randomUUID(),semesterId:ctx.semester.id,at:Date.now(),response:presentVoiceOSTool(ctx,tool.name,tool.title,data)});
      if(activity.length>100)activity.splice(0,activity.length-100);
     });

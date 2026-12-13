@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import {cleanVoiceTranscript} from '../../../shared/voiceTranscript';
+import {longDate,readableDates,localDateTime,greetingAt} from '../../../shared/displayTime';
 import type { ApplicationServices } from '../../../shared/services';
 import type { StudentContext, StudyReport } from '../../../shared/types';
 import { ServiceError } from '../../core/errors';
@@ -50,6 +51,7 @@ export interface AssistantResponse {
   status: 'done' | 'needs_confirmation';
   mode: 'openai' | 'gemini' | 'local';
   reply: string;
+  speechSummary?:string;
   tool?: string;
   mutated: boolean;
   pendingAction?: PendingVoiceAction;
@@ -112,6 +114,7 @@ interface PersonalTimeDraft {
 }
 interface SessionState {
   semesterId: string;
+  date:string;
   messages: Array<{ role: 'user' | 'assistant'; content: string }>;
   checkIn?: CheckInDraft;
   personalTime?: PersonalTimeDraft;
@@ -124,11 +127,11 @@ interface SessionState {
 }
 const sessions = new Map<string, SessionState>();
 
-function getSession(sessionId: string | undefined, semesterId: string): SessionState {
+function getSession(sessionId: string | undefined, semesterId: string,date:string): SessionState {
   const key = sessionId || 'default';
   const existing = sessions.get(key);
-  if (existing && existing.semesterId === semesterId) return existing;
-  const fresh: SessionState = { semesterId, messages: [] };
+  if (existing && existing.semesterId === semesterId&&existing.date===date) return existing;
+  const fresh: SessionState = { semesterId,date, messages: [] };
   sessions.set(key, fresh);
   return fresh;
 }
@@ -332,7 +335,7 @@ function buildBriefingCard(ctx: StudentContext): AssistantCard {
   const top = details.priorities[0];
   return {
     kind: 'briefing',
-    greeting: `Good morning, ${firstName}!`,
+    greeting: `${greetingAt(ctx.currentTime,ctx.profile.timezone)}, ${firstName}!`,
     plannedMinutes: details.briefing.plannedMinutes,
     sessionCount: plannedToday.length,
     focus: plannedToday.slice(0, 5).map(s => ({
@@ -352,11 +355,11 @@ function buildReadCard(ctx:StudentContext,name:string,data:Record<string,unknown
  if(name!=='get_schedule')return undefined;
  const start=String(data.start),end=String(data.end),clock=(value:string)=>new Intl.DateTimeFormat('en-US',{timeZone:ctx.profile.timezone,hour:'numeric',minute:'2-digit'}).format(new Date(value));
  type Item=Extract<AssistantCard,{kind:'agenda'}>['events'][number];
- const rows:Array<Item&{sort:string;flexible?:boolean}>=ctx.sessions.filter(s=>s.date>=start&&s.date<=end).map(s=>{const course=ctx.courses.find(c=>c.id===s.courseId);return {id:s.id,title:s.title,course:course?.name||'Study',color:course?.color||'#7565d8',time:s.mode==='timed'?`${clock(s.start)} – ${clock(s.end)}`:'Flexible',detail:`${s.date} · ${s.durationMinutes} min`,status:s.status,sort:s.mode==='timed'?s.start:`${s.date}T23:59`,flexible:s.mode==='flexible'};});
+ const rows:Array<Item&{sort:string;flexible?:boolean}>=ctx.sessions.filter(s=>s.date>=start&&s.date<=end).map(s=>{const course=ctx.courses.find(c=>c.id===s.courseId);return {id:s.id,title:s.title,course:course?.name||'Study',color:course?.color||'#7565d8',time:s.mode==='timed'?`${clock(s.start)} – ${clock(s.end)}`:'Flexible',detail:`${longDate(s.date)} · ${s.durationMinutes} min`,status:s.status,sort:s.mode==='timed'?s.start:`${s.date}T23:59`,flexible:s.mode==='flexible'};});
  for(const c of (data.commitments||[]) as Array<{id:string;title:string;start:string;end:string}>)rows.push({id:c.id,title:c.title,course:'Personal event',color:'#8791a5',time:`${clock(c.start)} – ${clock(c.end)}`,detail:new Intl.DateTimeFormat('en-CA',{timeZone:ctx.profile.timezone}).format(new Date(c.start)),status:'Commitment',sort:c.start});
- for(const a of (data.deadlines||[]) as Array<{id:string;title:string;course:string;dueDate:string;weightPercent:number}>)rows.push({id:a.id,title:a.title,course:a.course,color:ctx.courses.find(c=>c.name===a.course)?.color||'#d3944e',time:'Deadline',detail:`${a.dueDate} · ${a.weightPercent}% of grade`,status:'Assessment',sort:a.dueDate});
+ for(const a of (data.deadlines||[]) as Array<{id:string;title:string;course:string;dueDate:string;weightPercent:number}>)rows.push({id:a.id,title:a.title,course:a.course,color:ctx.courses.find(c=>c.name===a.course)?.color||'#d3944e',time:'Deadline',detail:`${longDate(a.dueDate)} · ${a.weightPercent}% of grade`,status:'Assessment',sort:a.dueDate});
  rows.sort((a,b)=>Date.parse(a.sort)-Date.parse(b.sort));const events=rows.filter(r=>!r.flexible),flexible=rows.filter(r=>r.flexible);
- return {kind:'agenda',title:start===ctx.today&&start===end?'Your day at a glance':'Your calendar',dateLabel:start===end?start:`${start} – ${end}`,events:events.slice(0,12),flexible:flexible.slice(0,6),moreCount:Math.max(0,events.length-12)+Math.max(0,flexible.length-6)};
+ return {kind:'agenda',title:start===ctx.today&&start===end?'Your day at a glance':'Your calendar',dateLabel:start===end?longDate(start):`${longDate(start)} – ${longDate(end)}`,events:events.slice(0,12),flexible:flexible.slice(0,6),moreCount:Math.max(0,events.length-12)+Math.max(0,flexible.length-6)};
 }
 
 function buildProposalCard(schedule?: ScheduleSummary): AssistantCard | undefined {
@@ -377,8 +380,8 @@ export function presentVoiceOSTool(ctx:StudentContext,name:string,title:string,d
  const schedule=data.schedule as ScheduleSummary|undefined;
  const card=buildProposalCard(schedule)||buildReadCard(ctx,name,data);
  const formatted=formatReadReply(name,data);
- const reply=typeof data.message==='string'?data.message:formatted==='Done.'?`${title} completed in MotionAI.`:formatted;
- return {status:'done',mode:'local',tool:name,reply:reply.slice(0,8000),mutated:false,...(schedule?{schedule}:{}),...(card?{card}:{})};
+ const reply=readableDates(typeof data.message==='string'?data.message:formatted==='Done.'?`${title} completed in MotionAI.`:formatted,ctx.profile.timezone);
+ return {status:'done',mode:'local',tool:name,reply:reply.slice(0,8000),...(typeof data.speechSummary==='string'?{speechSummary:readableDates(data.speechSummary,ctx.profile.timezone)}:{}),mutated:false,...(schedule?{schedule}:{}),...(card?{card}:{})};
 }
 
 // ---------- Natural-language parsing helpers ----------
@@ -848,6 +851,7 @@ function routeLocally(ctx: StudentContext, raw: string, session: SessionState):
   if(/\b(?:don't|do not)\s+(?:add|append|write|save|update|replace|upload)\b/i.test(text))return {conversational:'Understood. I have not changed anything.'};
   if(mentioned.length===1)session.lastCourseId=mentioned[0].id;
   const topic=mentioned.length===1?mentioned[0]:ctx.courses.find(c=>c.id===session.lastCourseId);
+  if(/\b(?:what(?:'s| is)(?: the)?(?: current)? (?:date|time)|what day is it|today'?s date|current date(?: and time)?)\b/i.test(lower))return {conversational:ctx.currentTime?`It is ${localDateTime(ctx.currentTime,ctx.profile.timezone)}. Your planner uses ${ctx.profile.timezone} for today, tomorrow and scheduled times.`:`Today is ${longDate(ctx.today)} in ${ctx.profile.timezone}.`};
   if(/^(?:and|what about|how about)\s+(?:today|tomorrow|(?:this |next )?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday))[?.!\s]*$/i.test(text)){
    const date=resolveDate(ctx,text.replace(/^(?:and|what about|how about)\s+/i,'').replace(/[?.!]$/,''));return {name:'get_schedule',args:{start:date,end:date}};
   }
@@ -1292,7 +1296,7 @@ async function executeCheckInConfirmation(services: ApplicationServices, tools: 
 async function executeVoiceCommand(services: ApplicationServices, input: VoiceCommandInput): Promise<AssistantResponse> {
   const tools = new Map(createTools(services).map(t => [t.name, t]));
   const ctx = await services.getStudentContext({});
-  const session = getSession(input.sessionId || input.conversationId, ctx.semester.id);
+  const session = getSession(input.sessionId || input.conversationId, ctx.semester.id,ctx.today);
 
   // Confirmation execution path: user explicitly approved a pending acting tool.
   if ('confirm' in input) {

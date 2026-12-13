@@ -3,10 +3,38 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { openStore } from '../server/core/store';
+import { openStore as openLiveStore } from '../server/core/store';
+const openStore=(filename:string)=>openLiveStore(filename,{dateMode:'stored'});
 import { createServices } from '../server/core/services';
 import { schemas } from '../server/core/validation';
 import {localEventTime,calendarTimestamp} from '../shared/calendarTime';
+import {localDateNow,longDate,readableDates} from '../shared/displayTime';
+
+test('live Store clock follows local midnight, protects history and invalidates yesterday proposals without per-second revisions',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'motion-live-clock-'));let instant='2026-12-13T16:00:00Z';
+ try{
+  const {createSeed}=await import('../server/core/seed');const seed=createSeed();
+  const store=await openLiveStore(join(dir,'db.json'),{now:()=>new Date(instant)}),services=createServices(store);
+  assert.equal(store.read().today,'2026-12-13');assert.equal(store.read().currentTime,'2026-12-13T16:00:00.000Z');assert.deepEqual(store.read().sessions,seed.sessions);assert.deepEqual(store.read().logs,seed.logs);
+  const proposal=await services.previewScheduleChanges({reason:'Current-date plan'}),revision=store.read().revision;
+  instant='2026-12-14T04:59:59Z';assert.equal(store.read().today,'2026-12-13');assert.equal(store.read().revision,revision);
+  instant='2026-12-14T05:00:01Z';assert.equal(store.read().today,'2026-12-14');assert.equal(store.read().revision,revision+1);
+  await assert.rejects(services.applyScheduleChanges({proposalId:proposal.id,approved:true}),(e:unknown)=>(e as {code:string}).code==='STALE_PROPOSAL');assert.deepEqual(store.read().sessions,seed.sessions);assert.deepEqual(store.read().logs,seed.logs);
+  const future=await services.createSemester({label:'Winter',start:'2027-01-04',end:'2027-04-30'});await services.selectSemester({id:future.id});assert.equal(store.read().today,'2026-12-14','a future term does not pretend today is its start');
+  assert.equal(localDateNow(new Date('2026-12-14T04:59:59Z'),'America/Toronto'),'2026-12-13');assert.equal(longDate('2026-10-19'),'October 19, 2026');assert.equal(longDate('2026-02-30'),'2026-02-30');
+  assert.match(readableDates('Meet on 2026-12-13T18:00:00Z','America/Toronto'),/December 13, 2026.*1:00:00 PM/);assert.equal(readableDates('https://example.com/2026-10-19'),'https://example.com/2026-10-19');
+ }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test('server recovery snapshot preserves history only when no database exists',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'motion-bootstrap-'));
+ try{
+  const {gzipSync}=await import('node:zlib'),{decodeBootstrap}=await import('../server/core/bootstrap'),{createSeed}=await import('../server/core/seed');const seed=createSeed();seed.eventNotes={'study:past-calculus':'Keep this historical note'};
+  const decoded=decodeBootstrap(gzipSync(JSON.stringify(seed)).toString('base64'));const path=join(dir,'db.json');const store=await openLiveStore(path,{dateMode:'stored',bootstrap:decoded});assert.deepEqual(store.read().logs,seed.logs);assert.deepEqual(store.read().eventNotes,seed.eventNotes);
+  await store.mutate(s=>{s.profile.name='Current student';});const reopened=await openLiveStore(path,{dateMode:'stored',bootstrap:decoded});assert.equal(reopened.read().profile.name,'Current student','existing data always wins over the recovery snapshot');
+  assert.throws(()=>decodeBootstrap('bad snapshot'));assert.throws(()=>decodeBootstrap(gzipSync('{}').toString('base64')));
+ }finally{await rm(dir,{recursive:true,force:true});}
+});
 
 test('editing an engine-filled calendar preserves the requested move or extension and reflows planned work',async()=>{
  const dir=await mkdtemp(join(tmpdir(),'motion-edit-filled-'));

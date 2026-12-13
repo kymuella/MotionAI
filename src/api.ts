@@ -30,6 +30,7 @@ export interface VoiceCommandResult {
   status: 'done' | 'needs_confirmation';
   mode: 'openai' | 'gemini' | 'local';
   reply: string;
+  speechSummary?:string;
   tool?: string;
   mutated: boolean;
   pendingAction?: { tool: string; title: string; summary: string; args: Record<string, unknown> };

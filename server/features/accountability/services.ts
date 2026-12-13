@@ -1,3 +1,4 @@
+import {greetingAt,longDate} from '../../../shared/displayTime';
 // Developer C owns this file. Scheduling stays in B's academic services.
 import { randomUUID } from 'node:crypto';
 import type { ApplicationServices } from '../../../shared/services';
@@ -96,14 +97,14 @@ export function buildMorningBriefing(state: StudentContext, date: string): Brief
   const parts: string[] = [];
 
   if (!state.courses.length) {
-    parts.push(`Good morning, ${firstName}. Start by adding a course in ${state.semester.label} or importing a syllabus.`);
+    parts.push(`${greetingAt(state.currentTime,state.profile.timezone)}, ${firstName}. Start by adding a course in ${state.semester.label} or importing a syllabus.`);
   } else {
     const plannedToday = todaySessions.filter(s => s.status === 'planned');
     if (plannedToday.length) {
       const list = plannedToday.map(s => `${s.course} (${s.durationMinutes} min, ${s.time})`).join(', ');
-      parts.push(`Good morning, ${firstName}. For ${date}, you have ${plannedMinutes} minutes planned and ${completedMinutes} minutes logged today: ${list}.`);
+      parts.push(`${greetingAt(state.currentTime,state.profile.timezone)}, ${firstName}. For ${longDate(date)}, you have ${plannedMinutes} minutes planned and ${completedMinutes} minutes logged today: ${list}.`);
     } else {
-      parts.push(`Good morning, ${firstName}. You have no remaining study sessions scheduled for ${date} (${completedMinutes} minutes logged today).`);
+      parts.push(`${greetingAt(state.currentTime,state.profile.timezone)}, ${firstName}. You have no remaining study sessions scheduled for ${longDate(date)} (${completedMinutes} minutes logged today).`);
     }
 
     if (priorities.length) {

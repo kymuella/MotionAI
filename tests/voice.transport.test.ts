@@ -10,7 +10,7 @@ import {StreamableHTTPClientTransport} from '@modelcontextprotocol/sdk/client/st
 
 test('real stdio and Streamable HTTP MCP transports mutate the real engine through a single HTTP writer', {timeout:45000},async()=>{
  const dir=await mkdtemp(join(tmpdir(),'motion-transport-'));const base='http://127.0.0.1:3011';
- const api=spawn(process.execPath,['--import','tsx','server/index.ts'],{cwd:resolve('.'),env:{...process.env,OPENAI_API_KEY:'',MOTION_API_URL:'',MOTION_MCP_TOKEN:'transport-test-only-token',PORT:'3011',DB_PATH:join(dir,'db.json')},stdio:'pipe',windowsHide:true});
+ const api=spawn(process.execPath,['--import','tsx','server/index.ts'],{cwd:resolve('.'),env:{...process.env,OPENAI_API_KEY:'',NODE_ENV:'test',MOTION_TEST_CLOCK:'stored',MOTION_API_URL:'',MOTION_MCP_TOKEN:'transport-test-only-token',PORT:'3011',DB_PATH:join(dir,'db.json')},stdio:'pipe',windowsHide:true});
  let apiErrors='';api.stderr.on('data',v=>apiErrors+=v);let http:ReturnType<typeof spawn>|undefined;const clients:Client[]=[];
  try{
   let up=false;for(let i=0;i<60;i++){try{up=(await fetch(`${base}/api/health`)).ok;if(up)break;}catch{}await new Promise(r=>setTimeout(r,150));}assert.ok(up,apiErrors);
@@ -26,7 +26,7 @@ test('real stdio and Streamable HTTP MCP transports mutate the real engine throu
   assert.equal((await fetch(`${base}/mcp`)).status,401);
   assert.equal((await fetch(`${base}/mcp`,{headers:{Authorization:'Bearer wrong-token'}})).status,401);
   await hosted.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`),{requestInit:{headers:hostedAuthorization}}));
-  assert.equal((await hosted.listTools()).tools.length,25);
+  assert.equal((await hosted.listTools()).tools.length,26);
   assert.equal((await fetch(`${base}/mcp`,{headers:{...hostedAuthorization,'mcp-session-id':'expired'}})).status,404);
   const call=async(name:string,args:Record<string,unknown>={},target=client)=>{
    const changesAcademic=['record_grade','update_confidence','set_availability'].includes(name)||(name==='evening_check_in'&&!!args.reports);
@@ -36,8 +36,10 @@ test('real stdio and Streamable HTTP MCP transports mutate the real engine throu
    if(changesAcademic){const ctx=await context();assert.equal(ctx.proposals.length,count+1,`${name}: one proposal over real MCP/HTTP`);assert.equal(data.schedule.proposalId,ctx.proposals.at(-1).id);}
    return data;
   };
-  assert.equal((await client.listTools()).tools.length,25);
+  assert.equal((await client.listTools()).tools.length,26);
   const briefing=await call('get_daily_briefing');assert.match(briefing.briefing.text,/Alex/);
+  const chatBefore=await context();const chat=await call('reply_in_motion',{reply:'Let’s take one thing at a time. Your next study day is 2026-10-20. Which subject feels hardest?',speechSummary:'We can start with one manageable task.'},hosted);assert.match(chat.message,/October 20, 2026/);assert.equal(chat.clock.dateLabel,'October 19, 2026');assert.deepEqual(await context(),chatBefore,'a natural conversational reply never changes student records');
+  const chatActivity=await(await fetch(activityURL+'&after=empty')).json();assert.ok(chatActivity.events.some((e:{response:{tool:string;reply:string}})=>e.response.tool==='reply_in_motion'&&e.response.reply.includes('Which subject feels hardest')),'the agent-authored conversational reply appears in the website feed');
   // The VoiceOS interpreter is represented by explicit tool arguments here, not live agent verification.
   const pdfText='BT /F1 12 Tf 50 740 Td (Demo Biology BIO101. Fall 2026. Final exam November 20, 2026. Weight 100 percent.) Tj ET';
   const objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>',`<< /Length ${pdfText.length} >>\nstream\n${pdfText}\nendstream`,'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'];
@@ -84,6 +86,6 @@ test('real stdio and Streamable HTTP MCP transports mutate the real engine throu
   await call('save_assessment',{course:'physics',title:'Voice-created lab',dueDate:'2026-10-28',weightPercent:10},hosted);assert.ok((await context()).assessments.some((a:{title:string})=>a.title==='Voice-created lab'));
   http=spawn(process.execPath,['--import','tsx','server/features/accountability/voiceos/httpServer.ts'],{cwd:resolve('.'),env:{...process.env,MCP_PORT:'3012',MOTION_API_URL:base,MOTION_MCP_TOKEN:''},stdio:'pipe'});
   let ready=false;for(let i=0;i<40;i++){try{await fetch('http://127.0.0.1:3012/mcp');ready=true;break;}catch{}await new Promise(r=>setTimeout(r,100));}assert.ok(ready);
-  const remote=new Client({name:'motion-url-test',version:'1'});clients.push(remote);await remote.connect(new StreamableHTTPClientTransport(new URL('http://127.0.0.1:3012/mcp')));assert.equal((await remote.listTools()).tools.length,25);const read=await remote.callTool({name:'planner_overview',arguments:{}});assert.equal(read.isError,undefined);
+  const remote=new Client({name:'motion-url-test',version:'1'});clients.push(remote);await remote.connect(new StreamableHTTPClientTransport(new URL('http://127.0.0.1:3012/mcp')));assert.equal((await remote.listTools()).tools.length,26);const read=await remote.callTool({name:'planner_overview',arguments:{}});assert.equal(read.isError,undefined);
  }finally{for(const c of clients)await c.close().catch(()=>{});api.kill();http?.kill();await new Promise(r=>setTimeout(r,400));await rm(dir,{recursive:true,force:true});}
 });

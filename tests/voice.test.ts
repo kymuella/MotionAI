@@ -85,7 +85,8 @@ import { join, resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { openStore } from '../server/core/store';
+import { openStore as openLiveStore } from '../server/core/store';
+const openStore=(filename:string)=>openLiveStore(filename,{dateMode:'stored'});
 import { createServices } from '../server/core/services';
 import type { ApplicationServices } from '../shared/services';
 import { createTools, editAvailability, localTimestamp, parseDays, parseTime, resolveAssessment, resolveCourse, resolveDate } from '../server/features/accountability/voiceos/tools';
@@ -167,7 +168,7 @@ test('Dictation agenda cards, contextual notes and coaching use shared data with
  try{
   const agenda=await handleVoiceCommand(services,{text:'Show my schedule this week',sessionId});assert.equal(agenda.card?.kind,'agenda');if(agenda.card?.kind==='agenda'){assert.ok(agenda.card.events.some(e=>e.course==='Calculus II'&&e.color==='#7a6cf0'));assert.ok(agenda.card.flexible.length>0);assert.ok(agenda.card.flexible.every(e=>e.time==='Flexible'));}
   const next=await handleVoiceCommand(services,{text:'What next?',sessionId});assert.equal(next.card?.kind,'briefing');
-  const tomorrow=await handleVoiceCommand(services,{text:'What about tomorrow?',sessionId});assert.equal(tomorrow.card?.kind,'agenda');if(tomorrow.card?.kind==='agenda')assert.equal(tomorrow.card.dateLabel,'2026-10-20');
+  const tomorrow=await handleVoiceCommand(services,{text:'What about tomorrow?',sessionId});assert.equal(tomorrow.card?.kind,'agenda');if(tomorrow.card?.kind==='agenda')assert.equal(tomorrow.card.dateLabel,'October 20, 2026');
   const course=await handleVoiceCommand(services,{text:'What about physics?',sessionId});assert.match(course.reply,/Mechanics.*confidence/);assert.equal(course.mutated,false);
   const why=await handleVoiceCommand(services,{text:'Why?',sessionId});assert.match(why.reply,/available time|deadlines/);assert.equal(why.mutated,false);
   const stress=await handleVoiceCommand(services,{text:"I'm overwhelmed",sessionId});assert.match(stress.reply,/one thing at a time/);assert.equal(stress.mutated,false);
@@ -371,7 +372,7 @@ test('MCP server exposes all tools over MCP protocol and updates shared state en
   try {
     await Promise.all([mcpServer.connect(serverTransport), client.connect(clientTransport)]);
     const { tools } = await client.listTools();
-    assert.equal(tools.length,25);
+    assert.equal(tools.length,26);
 
     const overview = await client.callTool({ name: 'planner_overview', arguments: {} });
     const overviewJson = JSON.parse(((overview.content as { text: string }[])[0]).text);

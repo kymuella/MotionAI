@@ -8,6 +8,7 @@ import {isVoiceOSShortcut,createDictationAutoSend} from './voiceShortcut';
 import {createReplyNarrator} from './replyNarration';
 import {requestsFullReply,spokenSummary,wantsDetailedNarration} from './spokenSummary';
 import {cleanVoiceTranscript} from '../../../shared/voiceTranscript';
+import {longDate,readableDates} from '../../../shared/displayTime';
 
 export interface Recognition {
   continuous: boolean;
@@ -103,7 +104,7 @@ function pickProactiveReminder(ctx: StudentContext): ProactiveReminder | null {
 }
 
 function StructuredCard({ card }: { card: VoiceAssistantCard }) {
-  if(card.kind==='agenda')return <section className="ai-agenda-card"><header className="ai-card-header"><strong>{card.title}</strong><span className="ai-card-sub">{card.dateLabel}</span></header><div className="ai-agenda-list">{card.events.map(item=><article className="ai-agenda-event" style={{borderLeftColor:item.color}} key={item.id}><div className="ai-agenda-time">{item.time}<span>{item.status}</span></div><div><strong>{item.course}</strong><p>{item.title}</p><small>{item.detail}</small></div></article>)}</div>{!card.events.length&&<p className="quiet">No timed events in this range.</p>}{card.flexible.length>0&&<section className="ai-flexible-tasks"><h4>Flexible study · choose your time</h4>{card.flexible.map(item=><article key={item.id}><i className="course-dot" style={{background:item.color}}/><div><strong>{item.course} · {item.title}</strong><small>{item.detail}</small></div></article>)}</section>}{card.moreCount>0&&<small className="ai-more">{card.moreCount} more items on your calendar</small>}</section>;
+  if(card.kind==='agenda')return <section className="ai-agenda-card"><header className="ai-card-header"><strong>{card.title}</strong><span className="ai-card-sub">{readableDates(card.dateLabel)}</span></header><div className="ai-agenda-list">{card.events.map(item=><article className="ai-agenda-event" style={{borderLeftColor:item.color}} key={item.id}><div className="ai-agenda-time">{item.time}<span>{item.status}</span></div><div><strong>{item.course}</strong><p>{item.title}</p><small>{readableDates(item.detail)}</small></div></article>)}</div>{!card.events.length&&<p className="quiet">No timed events in this range.</p>}{card.flexible.length>0&&<section className="ai-flexible-tasks"><h4>Flexible study · choose your time</h4>{card.flexible.map(item=><article key={item.id}><i className="course-dot" style={{background:item.color}}/><div><strong>{item.course} · {item.title}</strong><small>{item.detail}</small></div></article>)}</section>}{card.moreCount>0&&<small className="ai-more">{card.moreCount} more items on your calendar</small>}</section>;
   if (card.kind === 'briefing') {
     return (
       <div className="ai-briefing-card">
@@ -131,10 +132,10 @@ function StructuredCard({ card }: { card: VoiceAssistantCard }) {
         {card.watchOut && (
           <div className="ai-callout" style={{ borderLeftColor: card.watchOut.color }}>
             <strong>Keep an eye on {card.watchOut.course}</strong>
-            <small>{card.watchOut.detail}</small>
+            <small>{readableDates(card.watchOut.detail)}</small>
           </div>
         )}
-        {card.deadlines.length>0&&<section className="ai-upcoming-deadlines"><h4>Coming up</h4>{card.deadlines.map((d,i)=><div key={i}><strong>{d.course} · {d.title}</strong><small>{d.dueDate} · {d.weightPercent}% of grade</small></div>)}</section>}
+        {card.deadlines.length>0&&<section className="ai-upcoming-deadlines"><h4>Coming up</h4>{card.deadlines.map((d,i)=><div key={i}><strong>{d.course} · {d.title}</strong><small>{longDate(d.dueDate)} · {d.weightPercent}% of grade</small></div>)}</section>}
       </div>
     );
   }
@@ -150,7 +151,7 @@ function StructuredCard({ card }: { card: VoiceAssistantCard }) {
           {card.changes.map((c, idx) => (
             <li key={idx}>
               <strong>{c.course}</strong> · {c.session}
-              <small>{c.from} → {c.to}</small>
+              <small>{readableDates(c.from)} → {readableDates(c.to)}</small>
             </li>
           ))}
         </ul>
@@ -385,7 +386,7 @@ export function VoiceExperience({
     if(response&&requestsFullReply(command)){
       setHistory(prev=>[...prev.slice(-38),{role:'user',text:command},{role:'assistant',text:response.reply}]);
       setText(command);setSentText(command);setError('');
-      if(selectedVoice)narrator?.speak(response.reply,selectedVoice,speechRate);
+      if(selectedVoice)narrator?.speak(readableDates(response.reply,context.profile.timezone),selectedVoice,speechRate);
       return;
     }
     processingRef.current = true;
@@ -479,7 +480,7 @@ export function VoiceExperience({
 
   function received(result: VoiceCommandResult,details=false) {
     setSpeechError('');
-    if(spokenReplies&&!agentMode&&selectedVoice)narrator?.speak(details?result.reply:spokenSummary(result),selectedVoice,speechRate);
+    if(spokenReplies&&!agentMode&&selectedVoice)narrator?.speak(readableDates(details?result.reply:spokenSummary(result),context.profile.timezone),selectedVoice,speechRate);
     if (result.mutated) setCelebrating(true);
     if ((ending.current || sessionEnding) && result.mutated && result.tool === 'submit_check_in') {
       ending.current = false;
@@ -572,7 +573,7 @@ export function VoiceExperience({
         {!agentMode&&<>
             <div className="voice-narration" aria-label="Browser spoken replies">
               <button className="text-button" disabled={!narrator||!selectedVoice} aria-pressed={spokenReplies} onClick={()=>{setSpokenReplies(!spokenReplies);if(spokenReplies)narrator?.stop();else{setSpeechError('');narrator?.speak('Spoken replies on.',selectedVoice,speechRate);}}}>Spoken replies {spokenReplies?'on':'off'}</button>
-              {speaking?<button className="text-button" onClick={()=>narrator?.stop()}>Stop speaking</button>:<><button className="text-button" disabled={!narrator||!selectedVoice||!response?.reply||processing} onClick={()=>{setSpeechError('');if(response)narrator?.speak(spokenSummary(response),selectedVoice,speechRate);}}>Read summary</button><button className="text-button" disabled={!narrator||!selectedVoice||!response?.reply||processing} onClick={()=>{setSpeechError('');narrator?.speak(response?.reply||'',selectedVoice,speechRate);}}>Read details</button></>}
+              {speaking?<button className="text-button" onClick={()=>narrator?.stop()}>Stop speaking</button>:<><button className="text-button" disabled={!narrator||!selectedVoice||!response?.reply||processing} onClick={()=>{setSpeechError('');if(response)narrator?.speak(readableDates(spokenSummary(response),context.profile.timezone),selectedVoice,speechRate);}}>Read summary</button><button className="text-button" disabled={!narrator||!selectedVoice||!response?.reply||processing} onClick={()=>{setSpeechError('');narrator?.speak(readableDates(response?.reply||'',context.profile.timezone),selectedVoice,speechRate);}}>Read details</button></>}
               <select aria-label="Reply voice" value={voiceURI} onChange={e=>{narrator?.stop();setVoiceURI(e.target.value);}}><option value="female">Female</option><option value="male">Male</option></select>
               <select aria-label="Reply speed" value={speechRate} onChange={e=>{narrator?.stop();setSpeechRate(Number(e.target.value));}}><option value={0.85}>Relaxed</option><option value={0.96}>Natural</option><option value={1.1}>Quick</option></select>
               <small role="status">{!narrator?'Speech unavailable in this browser':speechError||(!selectedVoice?'Selected Google voice unavailable in this browser. Try Chrome.':'Browser voice')}</small>
@@ -606,7 +607,7 @@ export function VoiceExperience({
                 <span className="ai-pill major">{reminder.weightPercent}%</span>
               </div>
               <small>
-                Due {reminder.dueDate} · Current {reminder.currentGrade}% vs {reminder.targetGrade}% target
+                Due {longDate(reminder.dueDate)} · Current {reminder.currentGrade}% vs {reminder.targetGrade}% target
               </small>
               <div className="ai-quick-replies">
                 <button type="button" className="secondary" onClick={() => dismissReminder(reminder.key)}>I&apos;m prepared</button>
@@ -632,16 +633,16 @@ export function VoiceExperience({
             ) : history.length > 0 ? (
               history.slice(-8).map((turn, i) => (
                 <div key={i} className={`chat-turn ${turn.role}`}>
-                  {turn.source==='voiceos'&&<small className="voiceos-result-label">VoiceOS · planner result</small>}
+                  {turn.source==='voiceos'&&<small className="voiceos-result-label">VoiceOS · Mr. Motion</small>}
                   {turn.card ? (
                     <StructuredCard card={turn.card} />
                   ) : (
-                    turn.role==='user'?<p className="voice-user-turn">{turn.text}</p>:<section className="ai-conversation-card"><header><span className="ai-reply-icon">✦</span> Mr. Motion</header>{turn.text.split(/\n\s*\n/).filter(Boolean).map((paragraph,i)=><p key={i}>{paragraph}</p>)}</section>
+                    turn.role==='user'?<p className="voice-user-turn">{turn.text}</p>:<section className="ai-conversation-card"><header><span className="ai-reply-icon">✦</span> Mr. Motion</header>{turn.text.split(/\n\s*\n/).filter(Boolean).map((paragraph,i)=><p key={i}>{readableDates(paragraph,context.profile.timezone)}</p>)}</section>
                   )}
                 </div>
               ))
             ) : (
-              <p className="voice-reply">{response?.reply || 'Ask me anything about your schedule.'}</p>
+              <p className="voice-reply">{readableDates(response?.reply || 'Ask me anything about your schedule.',context.profile.timezone)}</p>
             )}
             <div ref={conversationBottom} />
           </div>

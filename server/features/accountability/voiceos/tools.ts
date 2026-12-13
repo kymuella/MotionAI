@@ -9,6 +9,7 @@ import type { Assessment, Availability, Course, ScheduleChangeProposal, StudentC
 import { buildMorningBriefing } from '../services';
 import { syllabusTools } from './syllabusTools';
 import {localEventTime} from '../../../../shared/calendarTime';
+import {longDate,localDateTime,readableDates} from '../../../../shared/displayTime';
 
 export class ToolError extends Error { constructor(public code: string, message: string) { super(message); } }
 
@@ -122,14 +123,14 @@ export function editAvailability(list: Availability[], days: number[], action: '
 }
 
 const courseName = (ctx: StudentContext, id: string) => ctx.courses.find(c => c.id === id)?.name ?? id;
-const when = (s: StudySession, timezone='America/Toronto') => s.mode==='timed' ? `${s.date} ${new Intl.DateTimeFormat('en-GB',{timeZone:timezone,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(s.start))}` : `${s.date} (flexible)`;
+const when = (s: StudySession, timezone='America/Toronto') => s.mode==='timed' ? `${longDate(s.date)} ${new Intl.DateTimeFormat('en-GB',{timeZone:timezone,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(s.start))}` : `${longDate(s.date)} (flexible)`;
 const sessionView = (ctx: StudentContext, s: StudySession) => ({ id: s.id, course: courseName(ctx, s.courseId), title: s.title, when: when(s,ctx.profile.timezone), durationMinutes: s.durationMinutes, status: s.status });
 const dayWindows = (list: Availability[], day: number) => list.filter(a => a.weekday === day).map(a => `${a.startTime}–${a.endTime}`).join(', ') || 'unavailable';
 
 // ---------- schedule feedback ----------
 export interface ScheduleSummary { proposalId: string; severity: 'minor' | 'major'; status: 'pending' | 'applied'; needsApproval: boolean; stale: boolean; unscheduledMinutes: number; reason: string; changes: { course: string; session: string; from: string; to: string }[]; message: string }
 export function describeProposal(ctx: StudentContext, p: ScheduleChangeProposal): ScheduleSummary {
-  const changes = p.changes.map(c => { const s = (c.after ?? c.before)!; return { course: courseName(ctx, s.courseId), session: s.title, from: c.before ? when(c.before) : 'new', to: c.after ? when(c.after) : 'removed' }; });
+  const changes = p.changes.map(c => { const s = (c.after ?? c.before)!; return { course: courseName(ctx, s.courseId), session: s.title, from: c.before ? when(c.before,ctx.profile.timezone) : 'new', to: c.after ? when(c.after,ctx.profile.timezone) : 'removed' }; });
   const stale = p.status === 'pending' && p.sourceRevision !== ctx.revision;
   const needsApproval = p.status === 'pending' && changes.length > 0;
   const list = changes.slice(0,3).map(c => `${c.course} "${c.session}" ${c.to === 'removed' ? 'is removed' : `moves from ${c.from} to ${c.to}`}`).join('; ');
@@ -171,7 +172,7 @@ const scheduleBlock = (s: ScheduleSummary): Block | null => s.changes.length
   : keyValue([['Schedule', 'No session changes needed']]);
 
 // ---------- tools ----------
-const DATE_NOTE = 'Dates are relative to the planner\'s simulated today (see planner_overview), not the real calendar date.';
+const DATE_NOTE = 'Read the current clock from get_workspace or planner_overview before resolving today/tomorrow. Today is the live date in the student timezone. Spell dates with the full month, numeric day and year in speech and chat; keep ISO dates only in machine-readable arguments.';
 const courseArg = z.string().min(1).max(100).describe('Course name, code or nickname as the student said it, e.g. "calc", "Calculus II", "MATH 201", "physics".');
 
 export function createTools(services: ApplicationServices): ToolDefinition[] {
@@ -258,7 +259,7 @@ export function createTools(services: ApplicationServices): ToolDefinition[] {
         const from = resolveDate(ctx, start); const to = end ? resolveDate(ctx, end) : addDays(from, 6);
         if (to < from) throw new ToolError('INVALID_INPUT', 'The end date must not be before the start date.');
         const schedule = await services.getSchedule({ start: from, end: to });
-        const sessions = [...schedule.sessions].sort((a, b) => when(a).localeCompare(when(b))).map(s => sessionView(ctx, s));
+        const sessions = [...schedule.sessions].sort((a, b) => a.date.localeCompare(b.date)||(a.mode==='timed'&&b.mode==='timed'?Date.parse(a.start)-Date.parse(b.start):a.mode===b.mode?a.id.localeCompare(b.id):a.mode==='timed'?-1:1)).map(s => sessionView(ctx, s));
         const deadlines = schedule.assessments.map(a => ({ id:a.id,course: courseName(ctx, a.courseId), title: a.title, dueDate: a.dueDate, weightPercent: a.weightPercent }));
         return {
           start: from, end: to, sessions, deadlines, commitments: schedule.commitments.map(c => ({ id:c.id,title: c.title, start: c.start, end: c.end })),
@@ -485,9 +486,13 @@ function workspaceTools(services:ApplicationServices):ToolDefinition[]{
   return {saved,message:'Saved in MotionAI. The website will refresh automatically.'};
  }
  return [
+  defineTool({name:'reply_in_motion',title:'Chat naturally with Mr. Motion',readOnly:true,
+   description:'Use for natural conversation with Mr. Motion or MotionAI, including greetings, encouragement, explanations, recommendations and conversational follow-ups. First read current get_workspace/get_schedule context when relevant. Compose your own helpful conversational reply, then call this tool to show that reply in the MotionAI website chat. It only displays your answer: no academic records are changed and no confirmation is needed. For requested planner changes call the appropriate editing tools first; never claim an edit succeeded without its successful result. Use a warm, concise conversational style, preserve context, ask one useful follow-up when needed, and do not ask for information the planner already contains. Use full month/day/year dates. Narrate only speechSummary by default; the full reply stays on screen. This is the supported way to bring your natural VoiceOS conversation into Mr. Motion.',
+   inputSchema:{reply:z.string().trim().min(1).max(8000),speechSummary:z.string().trim().min(1).max(500)},
+   async handler({reply,speechSummary}){const ctx=await services.getStudentContext({});return {message:readableDates(reply,ctx.profile.timezone),speechSummary:readableDates(speechSummary,ctx.profile.timezone),displayOnly:true,...glance(header('Mr. Motion'),keyValue([['Summary',readableDates(speechSummary,ctx.profile.timezone).slice(0,300)]]))};}}),
   defineTool({name:'get_workspace',title:'Read workspace and editable details',readOnly:true,inputSchema:{},
-   description:'Read the active MotionAI semester, profile, full course details and IDs, assessment IDs, goals, availability, commitments, document metadata and event notes, plus all semester workspaces. Use before changing data; preserve fields the student did not ask to change. Read get_schedule for study event IDs. Files contain no uploaded bytes here; never invent file contents. These are student-data tools, not tools for changing application code, credentials or provider permissions.',
-   async handler(){const ctx=await services.getStudentContext({});return {revision:ctx.revision,today:ctx.today,timezone:ctx.profile.timezone,semester:ctx.semester,semesters:await services.listSemesters({}),profile:ctx.profile,courses:ctx.courses,assessments:ctx.assessments,goals:ctx.goals,availability:ctx.availability,commitments:ctx.commitments,documents:ctx.documents.map(({id,courseId,title,filename,size})=>({id,courseId,title,filename,size})),eventNotes:ctx.eventNotes||{}};}}),
+   description:'Read the live current date, current time and timezone, active MotionAI semester, profile, full course details and IDs, assessment IDs, goals, availability, commitments, document metadata and event notes, plus all semester workspaces. Use before changing data; preserve fields the student did not ask to change. Read get_schedule for study event IDs. Files contain no uploaded bytes here; never invent file contents. These are student-data tools, not tools for changing application code, credentials or provider permissions.',
+   async handler(){const ctx=await services.getStudentContext({});return {revision:ctx.revision,today:ctx.today,todayLabel:longDate(ctx.today),currentTime:ctx.currentTime,currentDateTimeLabel:ctx.currentTime?localDateTime(ctx.currentTime,ctx.profile.timezone):longDate(ctx.today),timezone:ctx.profile.timezone,semester:ctx.semester,semesters:await services.listSemesters({}),profile:ctx.profile,courses:ctx.courses,assessments:ctx.assessments,goals:ctx.goals,availability:ctx.availability,commitments:ctx.commitments,documents:ctx.documents.map(({id,courseId,title,filename,size})=>({id,courseId,title,filename,size})),eventNotes:ctx.eventNotes||{}};}}),
   defineTool({name:'update_profile',title:'Update study preferences',readOnly:false,
    description:'Change the student name, preferred session duration (5–240 minutes), or study preference morning/afternoon/evening. Only change explicitly requested fields. Reuses the engine proposal; major study adjustments still need approve_schedule_change.',
    inputSchema:{name:z.string().min(1).max(100).optional(),preferredSessionMinutes:z.number().int().min(5).max(240).optional(),studyPreference:z.enum(['morning','afternoon','evening']).optional()},

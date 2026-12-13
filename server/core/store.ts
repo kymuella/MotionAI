@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import type { StudentContext, Semester } from '../../shared/types';
 import { createSeed, DEMO_MIDTERM_TIMES } from './seed';
 import { ServiceError } from './errors';
+import {localDateNow} from '../../shared/displayTime';
 interface Database { version: 2; activeId: string; revision: number; terms: Record<string, StudentContext> }
 export interface Store {
   uploadDirectory: string;
@@ -15,9 +16,10 @@ export interface Store {
   select(id: string): Promise<StudentContext>;
   scope(id?: string): Store;
 }
-export async function openStore(filename = process.env.DB_PATH || 'data/db.json'): Promise<Store> {
+export async function openStore(filename = process.env.DB_PATH || 'data/db.json',options:{dateMode?:'live'|'stored';now?:()=>Date;bootstrap?:StudentContext}={}): Promise<Store> {
+  const now=options.now||(()=>new Date()),live=options.dateMode!=='stored';
   await mkdir(dirname(filename), { recursive: true });
-  const db = await JSONFilePreset<Database | StudentContext>(filename, createSeed());
+  const db = await JSONFilePreset<Database | StudentContext>(filename, options.bootstrap||createSeed());
   if (!('version' in db.data)) {
     const old = db.data;
     const semester = old.semester || { id: 'fall-2026', label: 'Fall 2026', start: old.profile.semesterStart, end: old.profile.semesterEnd };
@@ -41,9 +43,14 @@ export async function openStore(filename = process.env.DB_PATH || 'data/db.json'
   }
   if (backfilled) await db.write();
   let queue: Promise<unknown> = Promise.resolve();
+  function syncDate(draft:Database){
+    if(!live)return;
+    const term=draft.terms[draft.activeId],today=localDateNow(now(),term.profile.timezone);
+    if(term.today!==today){term.today=today;draft.revision++;term.revision=draft.revision;}
+  }
   function transaction<T>(work: (draft: Database) => T): Promise<T> {
     const result = queue.then(async () => {
-      const next = structuredClone(data()); const output = work(next);
+      const next = structuredClone(data());syncDate(next);const output = work(next);
       next.revision++; next.terms[next.activeId].revision = next.revision;
       const previous = db.data; db.data = next;
       try { await db.write(); } catch(e) { db.data = previous; throw e; }
@@ -54,15 +61,15 @@ export async function openStore(filename = process.env.DB_PATH || 'data/db.json'
     const check = (state: Database) => { if (expected && expected !== state.activeId) throw new ServiceError('SEMESTER_CHANGED','Semester changed. Refresh before saving.'); };
     return {
       uploadDirectory: resolve(process.env.UPLOAD_DIR || `${dirname(filename)}/uploads`),
-      read() { check(data()); return structuredClone({ ...data().terms[data().activeId], revision: data().revision }); },
+      read() { check(data());const term=data().terms[data().activeId],instant=now(),today=live?localDateNow(instant,term.profile.timezone):term.today;return structuredClone({...term,today,revision:data().revision+(today!==term.today?1:0),...(live?{currentTime:instant.toISOString()}:{})}); },
       mutate: work => transaction(draft => { check(draft); draft.terms[draft.activeId].revision = draft.revision; const result=work(draft.terms[draft.activeId]); for(const term of Object.values(draft.terms))term.profile.name=draft.terms[draft.activeId].profile.name;return result; }),
       list: () => Object.values(data().terms).map(t => t.semester),
       create: input => transaction(draft => {
         const semester = { ...input, id: randomUUID() }; const current = draft.terms[draft.activeId];
-        draft.terms[semester.id] = { ...createSeed(), semester, profile: { ...current.profile, semesterStart: input.start, semesterEnd: input.end }, today: input.start, courses: [], assessments: [], goals: [], availability: [], commitments: [], sessions: [], logs: [], checkIns: [], proposals: [], documents: [] };
+        draft.terms[semester.id] = { ...createSeed(), semester, profile: { ...current.profile, semesterStart: input.start, semesterEnd: input.end }, today: live?localDateNow(now(),current.profile.timezone):input.start, courses: [], assessments: [], goals: [], availability: [], commitments: [], sessions: [], logs: [], checkIns: [], proposals: [], documents: [] };
         return semester;
       }),
-      select: id => transaction(draft => { if (!draft.terms[id]) throw new ServiceError('NOT_FOUND','Semester not found.'); draft.activeId=id; return { ...draft.terms[id], revision: draft.revision+1 }; }),
+      select: id => transaction(draft => { if (!draft.terms[id]) throw new ServiceError('NOT_FOUND','Semester not found.'); draft.activeId=id;syncDate(draft);return { ...draft.terms[id], revision: draft.revision+1,...(live?{currentTime:now().toISOString()}:{}) }; }),
       scope: scoped
     };
   }

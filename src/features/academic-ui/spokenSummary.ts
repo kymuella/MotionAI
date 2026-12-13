@@ -21,6 +21,7 @@ export function spokenSummary(result:VoiceCommandResult):string{
   const shortfall=schedule.unscheduledMinutes?` ${schedule.unscheduledMinutes} study minutes could not fit your availability.`:'';
   return `${head} ${approval}${shortfall}`;
  }
+ if(result.speechSummary)return result.speechSummary;
  if(card?.kind==='briefing'){
   const first=card.focus[0],deadline=card.deadlines[0];
   return `Here's your plan: ${card.plannedMinutes} minutes across ${card.sessionCount} study ${card.sessionCount===1?'session':'sessions'}.${first?` Start with ${first.course}: ${first.title}.`:''}${deadline?` Keep an eye on ${deadline.course}, ${deadline.title}, due ${deadline.dueDate}.`:''} The full breakdown is on screen.`;
