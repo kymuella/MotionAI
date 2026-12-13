@@ -123,6 +123,33 @@ test('VoiceOS and dictation edits keep exact study placement through preview, ap
  }finally{await cleanup();}
 });
 
+test('VoiceOS edits all supported workspace data through shared services without losing unrelated fields or history',async()=>{
+ const {services,store,call,cleanup}=await makeTools();
+ try{
+  const before=store.read(),physics=before.courses.find(c=>c.id==='physics')!;
+  const workspace=await call('get_workspace');assert.ok(Array.isArray(workspace.semesters));assert.ok(Array.isArray(workspace.assessments));
+  await call('update_profile',{name:'Voice student',preferredSessionMinutes:30});assert.equal(store.read().profile.name,'Voice student');
+  await call('save_course',{course:'physics',difficulty:5});assert.deepEqual(store.read().courses.find(c=>c.id==='physics'),{...physics,difficulty:5});
+  const added=await call('save_course',{code:'BIO101',name:'Biology'});assert.ok((added.saved as {id:string}).id);await assert.rejects(call('save_course',{code:'BIO101',name:'Biology duplicate'}),/already exists/);
+  const existing=store.read().assessments.find(a=>a.id==='midterm-calculus')!;
+  await call('save_assessment',{id:existing.id,title:'Calculus test'});assert.deepEqual(store.read().assessments.find(a=>a.id===existing.id),{...existing,title:'Calculus test'});
+  await assert.rejects(call('save_assessment',{id:existing.id,dueDate:'2026-10-24'}),/fixed times/);
+  await call('save_assessment',{course:'physics',title:'Lab report',dueDate:'2026-10-28',weightPercent:10});assert.ok(store.read().assessments.some(a=>a.title==='Lab report'));
+  await call('save_event_notes',{kind:'study',id:'past-calculus',notes:'Review chapter three'});await call('save_event_notes',{kind:'study',id:'past-calculus',notes:'Bring textbook'});assert.equal(store.read().eventNotes?.['study:past-calculus'],'Review chapter three\nBring textbook');
+  const doc=await services.saveDocument({courseId:'physics',title:'Original notes',filename:'notes.txt',base64:Buffer.from('notes').toString('base64')});
+  await call('manage_document',{action:'rename',id:doc.id,title:'Physics notes'});assert.equal(store.read().documents.find(d=>d.id===doc.id)!.title,'Physics notes');
+  const read=await call('get_workspace');assert.ok(!(JSON.stringify(read.documents).includes('"blob"')),'internal file paths are never exposed');
+  await call('manage_document',{action:'remove',id:doc.id});assert.equal(store.read().documents.length,0);
+  await call('remove_commitment',{id:'seminar'});assert.ok(!store.read().commitments.some(c=>c.id==='seminar'));assert.deepEqual(store.read().commitments.filter(c=>c.id!=='seminar'),before.commitments.filter(c=>c.id!=='seminar'));
+  assert.deepEqual(store.read().logs,before.logs);assert.deepEqual(store.read().sessions.filter(s=>s.status==='completed'),before.sessions.filter(s=>s.status==='completed'));
+  await call('manage_semester',{action:'update',label:'Fall planner'});assert.equal(store.read().semester.label,'Fall planner');
+  const created=await call('manage_semester',{action:'create',label:'Winter 2027',start:'2027-01-01',end:'2027-04-30'});const term=(created.saved as {id:string}).id;
+  assert.equal(store.read().semester.id,before.semester.id);await call('manage_semester',{action:'select',id:term});assert.equal(store.read().semester.id,term);
+  await assert.rejects(call('generate_semester_plan'),/courses and availability/);
+  await call('manage_semester',{action:'select',id:before.semester.id});assert.equal(store.read().profile.name,'Voice student');assert.deepEqual(store.read().logs,before.logs);
+ }finally{await cleanup();}
+});
+
 test('VoiceOS manifest matches registered tools and follows confirmation & glance rules', async () => {
   const manifest = JSON.parse(await readFile(join(VOICEOS_DIR, 'voiceos.integration.json'), 'utf8'));
   const { tools, cleanup } = await makeTools();
@@ -314,7 +341,7 @@ test('MCP server exposes all tools over MCP protocol and updates shared state en
   try {
     await Promise.all([mcpServer.connect(serverTransport), client.connect(clientTransport)]);
     const { tools } = await client.listTools();
-    assert.equal(tools.length, 16);
+    assert.equal(tools.length,25);
 
     const overview = await client.callTool({ name: 'planner_overview', arguments: {} });
     const overviewJson = JSON.parse(((overview.content as { text: string }[])[0]).text);

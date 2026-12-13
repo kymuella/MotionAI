@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "id": "com.motionai.planner",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "name": "Motion Planner",
-  "summary": "Tell Motion your grades, goals, study and availability by voice; it re-plans your semester.",
-  "description": "Voice front-end for the MotionAI adaptive academic planner. Calls the local Motion API (npm run dev) and never stores data itself.",
+  "summary": "Manage the MotionAI calendar, academic profile, courses, notes and semester workspaces by voice.",
+  "description": "VoiceOS tools for MotionAI shared planner services, with protected history and reviewed major schedule changes. Supports the hosted authenticated /mcp endpoint or a local API bridge.",
   "categories": [
     "productivity",
     "education"
@@ -54,6 +54,517 @@
     ]
   },
   "tools": [
+    {
+      "name": "get_workspace",
+      "title": "Read workspace and editable details",
+      "description": "Read the active MotionAI semester, profile, full course details and IDs, assessment IDs, goals, availability, commitments, document metadata and event notes, plus all semester workspaces. Use before changing data; preserve fields the student did not ask to change. Read get_schedule for study event IDs. Files contain no uploaded bytes here; never invent file contents. These are student-data tools, not tools for changing application code, credentials or provider permissions.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "update_profile",
+      "title": "Update study preferences",
+      "description": "Change the student name, preferred session duration (5–240 minutes), or study preference morning/afternoon/evening. Only change explicitly requested fields. Reuses the engine proposal; major study adjustments still need approve_schedule_change.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "preferredSessionMinutes": {
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 240
+          },
+          "studyPreference": {
+            "type": "string",
+            "enum": [
+              "morning",
+              "afternoon",
+              "evening"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "confirmation": {
+        "schemaVersion": 1,
+        "root": {
+          "type": "card",
+          "title": "Update study preferences",
+          "children": [
+            {
+              "type": "text",
+              "text": "Save the academic update you described. Major schedule changes still require approval."
+            }
+          ],
+          "footer": [
+            {
+              "type": "actions",
+              "items": [
+                {
+                  "label": "Cancel",
+                  "role": "cancel"
+                },
+                {
+                  "label": "Confirm",
+                  "role": "confirm",
+                  "color": "accent"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "save_course",
+      "title": "Add or edit a course",
+      "description": "Add a course or edit its name, code, color, difficulty, confidence, target or current grade. For an existing course supply course (name/code/ID) from get_workspace; omitted fields are preserved. For a new course omit course and provide name and code; defaults: purple, difficulty/confidence 3, target 85%, current 0%, goal 240 min/week. Use record_grade for assessment marks, update_goal for weekly goals. Do not create duplicates when editing. Major reflow still needs approval.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "course": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Course name, code or nickname as the student said it, e.g. \"calc\", \"Calculus II\", \"MATH 201\", \"physics\"."
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 30
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "color": {
+            "type": "string",
+            "pattern": "^#[0-9a-fA-F]{6}$"
+          },
+          "difficulty": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5
+          },
+          "confidence": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5
+          },
+          "targetGrade": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "currentGrade": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          }
+        },
+        "additionalProperties": false
+      },
+      "confirmation": {
+        "schemaVersion": 1,
+        "root": {
+          "type": "card",
+          "title": "Add or edit a course",
+          "children": [
+            {
+              "type": "text",
+              "text": "Save the academic update you described. Major schedule changes still require approval."
+            }
+          ],
+          "footer": [
+            {
+              "type": "actions",
+              "items": [
+                {
+                  "label": "Cancel",
+                  "role": "cancel"
+                },
+                {
+                  "label": "Confirm",
+                  "role": "confirm",
+                  "color": "accent"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "save_assessment",
+      "title": "Add or edit an assignment or assessment",
+      "description": "Add an assignment/exam/deadline or edit an existing assessment title, due date or grade weight. Read get_workspace for existing IDs; supply id when editing, never recreate it. New assessments require course, title, dueDate and weightPercent. Omitted fields on existing records are preserved. Dates use planner today; exact times are edited with edit_calendar_event. Past/graded assessments cannot be changed here. Explain and confirm any deadline change with the student; never silently infer one. Major dependent study adjustments require approval.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "course": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Course name, code or nickname as the student said it, e.g. \"calc\", \"Calculus II\", \"MATH 201\", \"physics\"."
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 150
+          },
+          "dueDate": {
+            "type": "string"
+          },
+          "weightPercent": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          }
+        },
+        "additionalProperties": false
+      },
+      "confirmation": {
+        "schemaVersion": 1,
+        "root": {
+          "type": "card",
+          "title": "Add or edit an assignment or assessment",
+          "children": [
+            {
+              "type": "text",
+              "text": "Save the academic update you described. Major schedule changes still require approval."
+            }
+          ],
+          "footer": [
+            {
+              "type": "actions",
+              "items": [
+                {
+                  "label": "Cancel",
+                  "role": "cancel"
+                },
+                {
+                  "label": "Confirm",
+                  "role": "confirm",
+                  "color": "accent"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "save_event_notes",
+      "title": "Add or update event notes",
+      "description": "Add, replace or clear notes on any study event, commitment or assessment, including historical events without changing their time. Read get_schedule/get_workspace for the exact event ID and existing notes. Default append preserves previous notes; replace/clear only when explicitly requested. Dictated text is stored verbatim, never invented.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "study",
+              "commitment",
+              "assessment"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 4000
+          },
+          "mode": {
+            "default": "append",
+            "type": "string",
+            "enum": [
+              "append",
+              "replace",
+              "clear"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "mode"
+        ],
+        "additionalProperties": false
+      },
+      "confirmation": {
+        "schemaVersion": 1,
+        "root": {
+          "type": "card",
+          "title": "Add or update event notes",
+          "children": [
+            {
+              "type": "text",
+              "text": "Save the academic update you described. Major schedule changes still require approval."
+            }
+          ],
+          "footer": [
+            {
+              "type": "actions",
+              "items": [
+                {
+                  "label": "Cancel",
+                  "role": "cancel"
+                },
+                {
+                  "label": "Confirm",
+                  "role": "confirm",
+                  "color": "accent"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "manage_document",
+      "title": "Rename or remove an uploaded document",
+      "description": "Rename a course document or remove its listing using its exact ID from get_workspace. Removal requires an explicit student request; use action rename for title edits. Uploading/replacing file bytes still requires the website file picker; never invent a document or file content.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "rename",
+              "remove"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 150
+          }
+        },
+        "required": [
+          "action",
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "confirmation": {
+        "schemaVersion": 1,
+        "root": {
+          "type": "card",
+          "title": "Rename or remove an uploaded document",
+          "children": [
+            {
+              "type": "text",
+              "text": "Save the academic update you described. Major schedule changes still require approval."
+            }
+          ],
+          "footer": [
+            {
+              "type": "actions",
+              "items": [
+                {
+                  "label": "Cancel",
+                  "role": "cancel"
+                },
+                {
+                  "label": "Confirm",
+                  "role": "confirm",
+                  "color": "accent"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "manage_semester",
+      "title": "Create, switch or edit semester workspace",
+      "description": "Switch to a semester by exact ID from get_workspace; create a new empty semester with label/start/end; or edit the current semester label/date bounds, preserving omitted fields. Creating a semester does not switch to it. Never create a duplicate term just to switch. Date bounds must include existing history. These actions change the same workspace shown on the website.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "create",
+              "select",
+              "update"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "start": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+          },
+          "end": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "additionalProperties": false
+      },
+      "confirmation": {
+        "schemaVersion": 1,
+        "root": {
+          "type": "card",
+          "title": "Create, switch or edit semester workspace",
+          "children": [
+            {
+              "type": "text",
+              "text": "Save the academic update you described. Major schedule changes still require approval."
+            }
+          ],
+          "footer": [
+            {
+              "type": "actions",
+              "items": [
+                {
+                  "label": "Cancel",
+                  "role": "cancel"
+                },
+                {
+                  "label": "Confirm",
+                  "role": "confirm",
+                  "color": "accent"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "generate_semester_plan",
+      "title": "Generate the academic calendar",
+      "description": "Generate the active semester study plan using existing courses, goals and availability. Use for initial planner creation after setup. Uses the real engine; returned major proposal needs approve_schedule_change. For an existing calendar prefer replan_schedule. Never claim it is applied before approval.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "confirmation": {
+        "schemaVersion": 1,
+        "root": {
+          "type": "card",
+          "title": "Generate the academic calendar",
+          "children": [
+            {
+              "type": "text",
+              "text": "Save the academic update you described. Major schedule changes still require approval."
+            }
+          ],
+          "footer": [
+            {
+              "type": "actions",
+              "items": [
+                {
+                  "label": "Cancel",
+                  "role": "cancel"
+                },
+                {
+                  "label": "Confirm",
+                  "role": "confirm",
+                  "color": "accent"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "remove_commitment",
+      "title": "Cancel a future personal event",
+      "description": "Cancel a future/current commitment only when the student explicitly asks to cancel/remove it. Read the exact commitment ID/title/time from get_workspace or get_schedule; clarify ambiguous references. Keeps all other commitments and study history. Dependent major study changes require approval.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "confirmation": {
+        "schemaVersion": 1,
+        "root": {
+          "type": "card",
+          "title": "Cancel a future personal event",
+          "children": [
+            {
+              "type": "text",
+              "text": "Save the academic update you described. Major schedule changes still require approval."
+            }
+          ],
+          "footer": [
+            {
+              "type": "actions",
+              "items": [
+                {
+                  "label": "Cancel",
+                  "role": "cancel"
+                },
+                {
+                  "label": "Confirm",
+                  "role": "confirm",
+                  "color": "accent"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
     {
       "name": "read_pending_syllabus",
       "title": "Read uploaded syllabus",

@@ -23,7 +23,7 @@ test('real stdio and Streamable HTTP MCP transports mutate the real engine throu
   assert.equal((await fetch(`${base}/mcp`)).status,401);
   assert.equal((await fetch(`${base}/mcp`,{headers:{Authorization:'Bearer wrong-token'}})).status,401);
   await hosted.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`),{requestInit:{headers:hostedAuthorization}}));
-  assert.equal((await hosted.listTools()).tools.length,16);
+  assert.equal((await hosted.listTools()).tools.length,25);
   assert.equal((await fetch(`${base}/mcp`,{headers:{...hostedAuthorization,'mcp-session-id':'expired'}})).status,404);
   const call=async(name:string,args:Record<string,unknown>={},target=client)=>{
    const changesAcademic=['record_grade','update_confidence','set_availability'].includes(name)||(name==='evening_check_in'&&!!args.reports);
@@ -33,7 +33,7 @@ test('real stdio and Streamable HTTP MCP transports mutate the real engine throu
    if(changesAcademic){const ctx=await context();assert.equal(ctx.proposals.length,count+1,`${name}: one proposal over real MCP/HTTP`);assert.equal(data.schedule.proposalId,ctx.proposals.at(-1).id);}
    return data;
   };
-  assert.equal((await client.listTools()).tools.length,16);
+  assert.equal((await client.listTools()).tools.length,25);
   const briefing=await call('get_daily_briefing');assert.match(briefing.briefing.text,/Alex/);
   // The VoiceOS interpreter is represented by explicit tool arguments here, not live agent verification.
   const pdfText='BT /F1 12 Tf 50 740 Td (Demo Biology BIO101. Fall 2026. Final exam November 20, 2026. Weight 100 percent.) Tj ET';
@@ -67,8 +67,13 @@ test('real stdio and Streamable HTTP MCP transports mutate the real engine throu
   assert.ok(outsideEdit.schedule.proposalId);await call('approve_schedule_change',{proposalId:outsideEdit.schedule.proposalId},hosted);
   assert.ok((await context()).sessions.some((s:{title:string;manual?:boolean})=>s.title==='Early study'&&s.manual),'manual hours override works over the actual hosted MCP transport');
   const invalidEdit=await hosted.callTool({name:'edit_calendar_event',arguments:{kind:'study',course:'calculus',title:'Conflicting study',date:'2026-10-21',startTime:'6 pm',durationMinutes:30}});assert.equal(invalidEdit.isError,true);
+  const workspace=await call('get_workspace',{},hosted);assert.equal(workspace.semester.id,before.semester.id);assert.ok(workspace.goals.length);
+  await call('update_profile',{name:'Voice transport student'},hosted);assert.equal((await context()).profile.name,'Voice transport student');
+  await call('save_event_notes',{kind:'commitment',id:'work',notes:'Bring laptop'},hosted);assert.equal((await context()).eventNotes['commitment:work'],'Bring laptop');
+  await call('save_course',{course:'physics',difficulty:4},hosted);assert.equal((await context()).courses.find((c:{id:string})=>c.id==='physics').difficulty,4);
+  await call('save_assessment',{course:'physics',title:'Voice-created lab',dueDate:'2026-10-28',weightPercent:10},hosted);assert.ok((await context()).assessments.some((a:{title:string})=>a.title==='Voice-created lab'));
   http=spawn(process.execPath,['--import','tsx','server/features/accountability/voiceos/httpServer.ts'],{cwd:resolve('.'),env:{...process.env,MCP_PORT:'3012',MOTION_API_URL:base,MOTION_MCP_TOKEN:''},stdio:'pipe'});
   let ready=false;for(let i=0;i<40;i++){try{await fetch('http://127.0.0.1:3012/mcp');ready=true;break;}catch{}await new Promise(r=>setTimeout(r,100));}assert.ok(ready);
-  const remote=new Client({name:'motion-url-test',version:'1'});clients.push(remote);await remote.connect(new StreamableHTTPClientTransport(new URL('http://127.0.0.1:3012/mcp')));assert.equal((await remote.listTools()).tools.length,16);const read=await remote.callTool({name:'planner_overview',arguments:{}});assert.equal(read.isError,undefined);
+  const remote=new Client({name:'motion-url-test',version:'1'});clients.push(remote);await remote.connect(new StreamableHTTPClientTransport(new URL('http://127.0.0.1:3012/mcp')));assert.equal((await remote.listTools()).tools.length,25);const read=await remote.callTool({name:'planner_overview',arguments:{}});assert.equal(read.isError,undefined);
  }finally{for(const c of clients)await c.close().catch(()=>{});api.kill();http?.kill();await new Promise(r=>setTimeout(r,400));await rm(dir,{recursive:true,force:true});}
 });

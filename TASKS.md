@@ -85,3 +85,5 @@ Latest main frontend plus remote feature/engine eb50ca2 are integrated with exis
 - Fixed explicit study edits outside recurring availability: manual placement overrides usual hours for that event, preserves automatic scheduling limits, and continues protecting exams/commitments/completed work. Added filled-calendar, resize, rest-day and real MCP transport coverage.
 
 - Cursor drag/resize now saves directly without opening the editor or a confirmation window. Verified real browser drag and resize, persistence after reload, stale-event rejection, conflict rollback and sequential preview/apply.
+
+- Expanded VoiceOS to 25 actions covering all currently supported planner data edits: profile/course/assessment details, event notes, document management, semester workspaces, plan generation and commitment cancellation. Verified shared-state persistence, history protection, real authenticated MCP transport and existing check-in/approval regressions.
