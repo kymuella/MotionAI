@@ -33,7 +33,7 @@ export interface VoiceCommandResult {
   tool?: string;
   mutated: boolean;
   pendingAction?: { tool: string; title: string; summary: string; args: Record<string, unknown> };
-  schedule?: { proposalId: string; severity: 'minor' | 'major'; status: 'pending' | 'applied'; needsApproval: boolean; message: string; changes: { course: string; session: string; from: string; to: string }[] };
+  schedule?: { proposalId: string; severity: 'minor' | 'major'; status: 'pending' | 'applied'; needsApproval: boolean; unscheduledMinutes?:number; message: string; changes: { course: string; session: string; from: string; to: string }[] };
   card?: VoiceAssistantCard;
 }
 export async function sendVoiceCommand(input: { text: string; sessionId?: string } | { confirm: { tool: string; args: Record<string, unknown> }; sessionId?: string }): Promise<VoiceCommandResult> {

@@ -6,6 +6,7 @@ import type { ApplicationServices } from '../../../shared/services';
 import type { StudentContext } from '../../../shared/types';
 import {isVoiceOSShortcut,createDictationAutoSend} from './voiceShortcut';
 import {createReplyNarrator} from './replyNarration';
+import {requestsFullReply,spokenSummary,wantsDetailedNarration} from './spokenSummary';
 import {cleanVoiceTranscript} from '../../../shared/voiceTranscript';
 
 export interface Recognition {
@@ -220,7 +221,7 @@ export function VoiceExperience({
   const [speechRate,setSpeechRate]=useState(()=>{try{const n=Number(localStorage.getItem('motion-reply-speed'));return n>=0.8&&n<=1.2?n:0.96;}catch{return 0.96;}});
   const selectedVoice=voices.find(v=>v.name===(voiceURI==='male'?'Google UK English Male':'Google US English'));
   const narrator=useMemo(()=>typeof window!=='undefined'&&'speechSynthesis' in window&&'SpeechSynthesisUtterance' in window
-    ?createReplyNarrator(window.speechSynthesis,text=>new SpeechSynthesisUtterance(text),setSpeaking,()=>setSpeechError('Audio unavailable. Tap Read reply to retry.')):null,[]);
+    ?createReplyNarrator(window.speechSynthesis,text=>new SpeechSynthesisUtterance(text),setSpeaking,()=>setSpeechError('Audio unavailable. Tap Read summary or Read details to retry.')):null,[]);
   useEffect(()=>()=>narrator?.stop(),[narrator]);
   useEffect(()=>{if(!('speechSynthesis' in window))return;const load=()=>setVoices(window.speechSynthesis.getVoices().filter(v=>/^en\b/i.test(v.lang)));load();window.speechSynthesis.addEventListener('voiceschanged',load);return()=>window.speechSynthesis.removeEventListener('voiceschanged',load);},[]);
   useEffect(()=>{try{localStorage.setItem('motion-reply-voice',voiceURI);localStorage.setItem('motion-reply-speed',String(speechRate));}catch{}},[voiceURI,speechRate]);
@@ -381,6 +382,12 @@ export function VoiceExperience({
     if (!command || busy || processingRef.current) return;
     narrator?.stop();
     dictationAutoSend.cancel();
+    if(response&&requestsFullReply(command)){
+      setHistory(prev=>[...prev.slice(-38),{role:'user',text:command},{role:'assistant',text:response.reply}]);
+      setText(command);setSentText(command);setError('');
+      if(selectedVoice)narrator?.speak(response.reply,selectedVoice,speechRate);
+      return;
+    }
     processingRef.current = true;
     setProcessing(true);
     setError('');
@@ -390,7 +397,7 @@ export function VoiceExperience({
       if (!alive.current) return;
       setHistory(prev => [...prev.slice(-38), { role: 'user', text: command }, { role: 'assistant', text: result.reply, ...(result.card ? { card: result.card } : {}) }]);
       setResponse(result);
-      received(result);
+      received(result,wantsDetailedNarration(command));
       setText(command);
       setSentText(command);
       if (result.mutated) run(() => Promise.resolve());
@@ -451,9 +458,9 @@ export function VoiceExperience({
     try { sessionStorage.setItem(memoryKey, JSON.stringify({ id: conversationId.current, history, response })); } catch {}
   }, [history, response, memoryKey]);
 
-  function received(result: VoiceCommandResult) {
+  function received(result: VoiceCommandResult,details=false) {
     setSpeechError('');
-    if(spokenReplies&&!agentMode&&selectedVoice)narrator?.speak(result.reply,selectedVoice,speechRate);
+    if(spokenReplies&&!agentMode&&selectedVoice)narrator?.speak(details?result.reply:spokenSummary(result),selectedVoice,speechRate);
     if (result.mutated) setCelebrating(true);
     if ((ending.current || sessionEnding) && result.mutated && result.tool === 'submit_check_in') {
       ending.current = false;
@@ -546,7 +553,7 @@ export function VoiceExperience({
         {!agentMode&&<>
             <div className="voice-narration" aria-label="Browser spoken replies">
               <button className="text-button" disabled={!narrator||!selectedVoice} aria-pressed={spokenReplies} onClick={()=>{setSpokenReplies(!spokenReplies);if(spokenReplies)narrator?.stop();else{setSpeechError('');narrator?.speak('Spoken replies on.',selectedVoice,speechRate);}}}>Spoken replies {spokenReplies?'on':'off'}</button>
-              {speaking?<button className="text-button" onClick={()=>narrator?.stop()}>Stop speaking</button>:<button className="text-button" disabled={!narrator||!selectedVoice||!response?.reply||processing} onClick={()=>{setSpeechError('');narrator?.speak(response?.reply||'',selectedVoice,speechRate);}}>Read reply</button>}
+              {speaking?<button className="text-button" onClick={()=>narrator?.stop()}>Stop speaking</button>:<><button className="text-button" disabled={!narrator||!selectedVoice||!response?.reply||processing} onClick={()=>{setSpeechError('');if(response)narrator?.speak(spokenSummary(response),selectedVoice,speechRate);}}>Read summary</button><button className="text-button" disabled={!narrator||!selectedVoice||!response?.reply||processing} onClick={()=>{setSpeechError('');narrator?.speak(response?.reply||'',selectedVoice,speechRate);}}>Read details</button></>}
               <select aria-label="Reply voice" value={voiceURI} onChange={e=>{narrator?.stop();setVoiceURI(e.target.value);}}><option value="female">Female</option><option value="male">Male</option></select>
               <select aria-label="Reply speed" value={speechRate} onChange={e=>{narrator?.stop();setSpeechRate(Number(e.target.value));}}><option value={0.85}>Relaxed</option><option value={0.96}>Natural</option><option value={1.1}>Quick</option></select>
               <small role="status">{!narrator?'Speech unavailable in this browser':speechError||(!selectedVoice?'Selected Google voice unavailable in this browser. Try Chrome.':'Browser voice')}</small>

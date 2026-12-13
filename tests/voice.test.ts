@@ -5,6 +5,18 @@ import {createReplyNarrator} from '../src/features/academic-ui/replyNarration';
 import {cleanVoiceTranscript} from '../shared/voiceTranscript';
 import {cleanVoiceHistory} from '../src/features/academic-ui/VoiceExperience';
 import {moveEventStart,eventDraft} from '../src/features/academic-ui/CalendarEventEditor';
+import {spokenSummary,requestsFullReply,wantsDetailedNarration} from '../src/features/academic-ui/spokenSummary';
+
+test('spoken replies summarize cards while retaining approval and capacity warnings; details are explicit',()=>{
+ const agenda={status:'done' as const,mode:'local' as const,reply:'Every event and time, in full.',mutated:false,card:{kind:'agenda' as const,title:'Today',dateLabel:'2026-10-19',events:[{id:'1',title:'Integrals',course:'Calculus',color:'#7565d8',time:'14:00–15:00',detail:'45 min',status:'planned'}],flexible:[],moreCount:20}};
+ assert.match(spokenSummary(agenda),/21 items.*Calculus/);assert.ok(!spokenSummary(agenda).includes('14:00'));assert.equal(agenda.reply,'Every event and time, in full.');
+ const proposal={...agenda,card:undefined,schedule:{proposalId:'p',severity:'major' as const,status:'pending' as const,needsApproval:true,message:'Full proposal',changes:[{course:'Physics',session:'Review',from:'Today',to:'Tomorrow'}],unscheduledMinutes:90}};
+ assert.match(spokenSummary(proposal),/prepared.*Physics/);assert.match(spokenSummary(proposal),/approve.*Nothing has moved/);assert.match(spokenSummary(proposal),/90 study minutes/);
+ assert.match(spokenSummary({...proposal,schedule:{...proposal.schedule,status:'applied',needsApproval:false}}),/I updated/);
+ for(const text of ['Read the full plan','Give me all the details','Read it all'])assert.ok(requestsFullReply(text)||wantsDetailedNarration(text),text);
+ assert.ok(wantsDetailedNarration('Show my schedule in detail'));assert.equal(requestsFullReply('Move my study session tomorrow'),false);
+ const pending={...agenda,status:'needs_confirmation' as const,pendingAction:{tool:'record_grade',title:'Record grade',summary:'Save 55% for Calculus midterm?',args:{}}};assert.equal(spokenSummary(pending),pending.pendingAction.summary);
+});
 
 test('moving a start time or day preserves event duration, including midnight',async()=>{
  const {createSeed}=await import('../server/core/seed');const s=createSeed(),draft=eventDraft(s,'study','today-calculus');
