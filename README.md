@@ -150,3 +150,5 @@ Transcription-noise handling: MotionAI ignores standalone "Transcription by Cast
 Calendar moves preserve duration automatically. When extending or moving study work in a full calendar, review the proposed surrounding adjustments and choose Approve adjusted plan. Your exact placement stays reserved; real conflicts with fixed commitments/exams or completed study show a specific explanation. Valid manual durations are preserved through later replanning.
 
 Explicit manual study placements can override usual study hours for that event only, including a day with no recurring availability. Dragging/resizing still requires approval; automatic scheduling continues to use recurring availability. Completed sessions and fixed commitments/exams remain protected.
+
+Dragging or resizing an event saves immediately on release, including any dependent study adjustments, with no confirmation dialog. Clicking an event still opens the detailed editor. Invalid/conflicting drops leave the schedule unchanged and show an error.

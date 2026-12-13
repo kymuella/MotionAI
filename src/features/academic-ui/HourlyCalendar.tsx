@@ -53,7 +53,7 @@ function cleanTaskTitle(title: string): string {
     .replace(/^Weekly study$/i, 'Concept review');
 }
 
-export function HourlyCalendar({ s, days, onEdit }: { s: StudentContext; days: string[]; onEdit:(draft:EventDraft)=>void }) {
+export function HourlyCalendar({ s, days, onEdit, onPlace, saving=false }: { s: StudentContext; days: string[]; onEdit:(draft:EventDraft)=>void; onPlace:(draft:EventDraft)=>void; saving?:boolean }) {
   const scroll = useRef<HTMLDivElement>(null);
   const [expandedDay, setExpandedDay] = useState<string | null>(null);
   const [drop,setDrop]=useState<{day:string;minute:number}|null>(null);
@@ -64,7 +64,7 @@ export function HourlyCalendar({ s, days, onEdit }: { s: StudentContext; days: s
     const clock=(m:number)=>`${String(Math.floor(m/60)).padStart(2,'0')}:${String(m%60).padStart(2,'0')}`;
     const end=minute+duration;
     const endDay=new Date(`${day}T12:00:00Z`);endDay.setUTCDate(endDay.getUTCDate()+Math.floor(end/1440));
-    onEdit({...draft,date:day,time:clock(minute),endDate:endDay.toISOString().slice(0,10),endTime:clock(end%1440)});
+    if(!saving)onPlace({...draft,date:day,time:clock(minute),endDate:endDay.toISOString().slice(0,10),endTime:clock(end%1440)});
   };
 
   const dayBlocks = useMemo(() => days.map(day => ({ day, blocks: timedBlocks(s, day) })), [s, days]);
@@ -177,7 +177,7 @@ export function HourlyCalendar({ s, days, onEdit }: { s: StudentContext; days: s
                 const isFixed = isCommitment || isAssessment;
                 const session = !isFixed ? s.sessions.find(item => item.id === x.id) : undefined;
                 const kind:EventDraft['kind']=isCommitment?'commitment':isAssessment?'assessment':'study';
-                const editable=day>=s.today&&day>=s.semester.start&&day<=s.semester.end&&(!session||session.status==='planned')&&(!session||session.date>=s.today)&&(!isAssessment||s.assessments.find(a=>a.id===x.id)?.gradePercent===null);
+                const editable=!saving&&day>=s.today&&day>=s.semester.start&&day<=s.semester.end&&(!session||session.status==='planned')&&(!session||session.date>=s.today)&&(!isAssessment||s.assessments.find(a=>a.id===x.id)?.gradePercent===null);
                 const original=editable?eventDraft(s,kind,x.id):null;
                 const singleDay=original&&original.date===day&&(original.endDate===day||original.endTime==='00:00');
                 const assessment = isAssessment ? s.assessments.find(item => item.id === x.id) : undefined;
@@ -216,7 +216,7 @@ export function HourlyCalendar({ s, days, onEdit }: { s: StudentContext; days: s
                     tabIndex={0}
                     role="button"
                     aria-label={`Edit ${x.title} on ${day}`}
-                    onClick={()=>onEdit(eventDraft(s,kind,x.id))}
+                    onClick={()=>{if(!saving)onEdit(eventDraft(s,kind,x.id));}}
                     onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onEdit(eventDraft(s,kind,x.id));}}}
                     onDragStart={e=>{if(!editable||!singleDay){e.preventDefault();return;}e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('application/motion-event',JSON.stringify({kind,id:x.id,duration:x.end-x.start,offset:e.clientY-e.currentTarget.getBoundingClientRect().top}));}}
                     onDragEnd={()=>setDrop(null)}
@@ -237,7 +237,7 @@ export function HourlyCalendar({ s, days, onEdit }: { s: StudentContext; days: s
                       onPointerDown={e=>{e.preventDefault();e.stopPropagation();e.currentTarget.setPointerCapture(e.pointerId);setResize({id:x.id,day,kind,start:x.start,end:x.end});}}
                       onPointerMove={e=>{if(!e.currentTarget.hasPointerCapture(e.pointerId))return;const track=e.currentTarget.closest('.hour-track');if(!track)return;const end=Math.max(x.start+15,Math.min(1440,slot(e.clientY,track.getBoundingClientRect().top)));setResize({id:x.id,day,kind,start:x.start,end});}}
                       onPointerCancel={()=>setResize(null)}
-                      onPointerUp={e=>{if(!e.currentTarget.hasPointerCapture(e.pointerId))return;e.currentTarget.releasePointerCapture(e.pointerId);if(resize)place(eventDraft(s,kind,x.id),day,x.start,resize.end-x.start);setResize(null);}}/>}
+                      onPointerUp={e=>{e.stopPropagation();if(!e.currentTarget.hasPointerCapture(e.pointerId))return;e.currentTarget.releasePointerCapture(e.pointerId);if(resize&&resize.end!==x.end)place(eventDraft(s,kind,x.id),day,x.start,resize.end-x.start);setResize(null);}}/>}
                     {tier === 'micro' && (
                       <strong className="ev-line">{isFixed ? `🔒 ${primaryLabel}` : primaryLabel}</strong>
                     )}

@@ -53,6 +53,28 @@ test('manual moves and extensions override usual hours without expanding automat
  }finally{await rm(dir,{recursive:true,force:true});}
 });
 
+test('cursor placement commits and approves engine changes without a dialog, rebases unrelated edits and rejects stale events',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'motion-cursor-'));
+ try{
+  const {saveCalendarPlacement}=await import('../src/features/academic-ui/saveCalendarPlacement');
+  const {eventDraft}=await import('../src/features/academic-ui/CalendarEventEditor');
+  const store=await openStore(join(dir,'db.json')),services=createServices(store);
+  const plan=await services.generateSemesterPlan({start:store.read().today,end:store.read().semester.end});await services.applyScheduleChanges({proposalId:plan.id,approved:true});
+  const before=store.read(),draft={...eventDraft(before,'study','today-calculus'),time:'19:30',endTime:'21:00'};
+  await services.updateStudentProfile({patch:{name:'Updated name'}});
+  await saveCalendarPlacement(before,draft,services);
+  const moved=store.read().sessions.find(s=>s.id==='today-calculus')!;
+  assert.equal(moved.durationMinutes,90);assert.equal(moved.mode==='timed'&&Date.parse(moved.start),Date.parse('2026-10-19T19:30:00-04:00'));
+  assert.equal(store.read().proposals.at(-1)!.status,'applied');assert.ok(store.read().proposals.at(-1)!.changes.length>1,'dependent changes are applied without another confirmation');
+  const saved=store.read();await assert.rejects(saveCalendarPlacement(before,draft,services),/changed elsewhere/);assert.deepEqual(store.read(),saved);
+  const conflict={...eventDraft(saved,'study','today-calculus'),date:'2026-10-20',endDate:'2026-10-20',time:'12:00',endTime:'13:00'};
+  await assert.rejects(saveCalendarPlacement(saved,conflict,services),/Research seminar/);assert.deepEqual(store.read(),saved);
+  await saveCalendarPlacement(saved,{...eventDraft(saved,'commitment','work'),time:'18:00',endTime:'20:00'},services);
+  assert.equal(Date.parse(store.read().commitments.find(c=>c.id==='work')!.start),Date.parse('2026-10-21T18:00:00-04:00'));
+  assert.equal(store.read().proposals.at(-1)!.status,'applied');assert.deepEqual(store.read().logs,before.logs);
+ }finally{await rm(dir,{recursive:true,force:true});}
+});
+
 test('event notes persist independently of schedule history and export valid calendar snapshots',async()=>{
  const dir=await mkdtemp(join(tmpdir(),'motion-notes-'));
  try{
