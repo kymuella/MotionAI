@@ -4,6 +4,7 @@ import { CompanionDock, type CompanionState } from './Companion';
 import type { SessionRequest } from './StudySession';
 import type { ApplicationServices } from '../../../shared/services';
 import type { StudentContext } from '../../../shared/types';
+import {isVoiceOSShortcut} from './voiceShortcut';
 
 export interface Recognition {
   continuous: boolean;
@@ -154,6 +155,7 @@ export function VoiceExperience({
   run,
   busy,
   onClose,
+  onOpen,
   active = true,
   sessionRequest,
   onSessionComplete,
@@ -164,6 +166,7 @@ export function VoiceExperience({
   run: (work: () => Promise<unknown>) => void;
   busy: boolean;
   onClose: () => void;
+  onOpen?: () => void;
   active?: boolean;
   sessionRequest?: SessionRequest | null;
   onSessionComplete?: () => void;
@@ -174,6 +177,10 @@ export function VoiceExperience({
   const [text, setText] = useState('');
   const [status, setStatus] = useState('Ready');
   const [level, setLevel] = useState(0);
+  const [inputMode,setInputMode]=useState<'voiceos'|'browser'>('voiceos');
+  const [shortcutHeld,setShortcutHeld]=useState(false);
+  const transcript=useRef<HTMLTextAreaElement>(null);
+  const shortcutLatch=useRef(false);
   const [editorOpen, setEditorOpen] = useState(false);
   const [responseOpen, setResponseOpen] = useState(false);
   const [processing, setProcessing] = useState(false);
@@ -246,9 +253,35 @@ export function VoiceExperience({
   }, []);
   useEffect(() => { if (!active) endRecording(); }, [active]);
 
+  function prepareVoiceOS(clear=false){
+    if(processingRef.current||busy)return;
+    endRecording();setInputMode('voiceos');setEditorOpen(true);
+    if(clear)setText('');
+    if(!active)onOpen?.();
+    setStatus('Ready for VoiceOS');
+    requestAnimationFrame(()=>transcript.current?.focus({preventScroll:true}));
+  }
+  useEffect(()=>{if(active){setInputMode('voiceos');setEditorOpen(true);requestAnimationFrame(()=>transcript.current?.focus({preventScroll:true}));}},[active]);
+  useEffect(()=>{if(!editorOpen)return;const focusFrame=requestAnimationFrame(()=>transcript.current?.focus({preventScroll:true}));return()=>cancelAnimationFrame(focusFrame);},[editorOpen]);
+  useEffect(()=>{
+    function releaseShortcut(){shortcutLatch.current=false;setShortcutHeld(false);}
+    function down(event:KeyboardEvent){
+      if(!isVoiceOSShortcut(event)||shortcutLatch.current||processingRef.current||busy)return;
+      // Dictation into course/settings fields must keep its original target.
+      const target=event.target;
+      if(target instanceof Element&&target.closest('input,textarea,[contenteditable="true"]')&&target!==transcript.current)return;
+      shortcutLatch.current=true;prepareVoiceOS(true);setShortcutHeld(true);
+      // Let VoiceOS receive its OS shortcut. This does not launch or record audio in the browser.
+    }
+    function up(event:KeyboardEvent){if(event.key==='Control'||event.key==='Shift')releaseShortcut();}
+    window.addEventListener('keydown',down);window.addEventListener('keyup',up);window.addEventListener('blur',releaseShortcut);
+    return()=>{window.removeEventListener('keydown',down);window.removeEventListener('keyup',up);window.removeEventListener('blur',releaseShortcut);};
+  },[active,busy]);
+
   async function start() {
     if (startingRef.current || recognition.current || processingRef.current) return;
     endRecording();
+    setInputMode('browser');setShortcutHeld(false);
     setText('');
     setEditorOpen(true);
     const Constructor = (window as SpeechWindow).SpeechRecognition || (window as SpeechWindow).webkitSpeechRecognition;
@@ -441,7 +474,7 @@ export function VoiceExperience({
   const pending = processing || busy;
   const needsConfirm = response?.status === 'needs_confirmation' && response.pendingAction;
   const needsApproval = response?.status === 'done' && response.schedule?.needsApproval;
-  const companionState: CompanionState = listening
+  const companionState: CompanionState = listening||shortcutHeld
     ? 'listening'
     : rescheduling
       ? 'rescheduling'
@@ -459,17 +492,20 @@ export function VoiceExperience({
     <>
       <section hidden={!editorOpen} className="voice-window voice-transcript" aria-label="Transcript editor">
         <div className="voice-window-heading">
-          <strong>Your words</strong>
+          <strong>{inputMode==='voiceos'?'VoiceOS command':'Browser transcript'}</strong>
           <button className="voice-close" aria-label="Close transcript editor" onClick={() => { endRecording(); setEditorOpen(false); }}>×</button>
         </div>
         <textarea
+          ref={transcript}
           aria-label="Command transcript"
-          placeholder='Try "Morning briefing", "I&apos;m caught up with calculus", or "I wanna party tonight"'
+          aria-describedby="voice-input-hint"
+          placeholder={inputMode==='voiceos'?'Hold Ctrl + Shift, speak, then release. VoiceOS inserts your words here.':'Speak or type your command...'}
           value={text}
           onChange={e => { if (listening || starting) endRecording(); setText(e.target.value); }}
           onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !pending && !listening && !starting && text.trim()) { e.preventDefault(); void submit(); } }}
         />
         <div className="voice-editor-actions">
+          <small id="voice-input-hint">{inputMode==='voiceos'?'Dictate with VoiceOS, then review and send.':'Browser speech recognition · review and send.'}</small>
           <button disabled={pending || listening || starting || !text.trim()} onClick={() => void submit()}>Send</button>
         </div>
       </section>
@@ -582,18 +618,26 @@ export function VoiceExperience({
 
       <section hidden={!active} className="voice-window voice-recording" aria-label="Recording controls">
         <button className="voice-close recording-close" aria-label="Close recording controls" onClick={() => { endRecording(); onClose(); }}>×</button>
-        <div className={`sound-wave ${listening ? 'active' : ''}`} aria-hidden="true">
+        <div className="voiceos-mode-label">{inputMode==='voiceos'?'VoiceOS':'Browser microphone'}</div>
+        <div className={`sound-wave ${listening||shortcutHeld ? 'active' : ''}`} aria-hidden="true">
           {Array.from({ length: 31 }, (_, i) => (
             <i key={i} style={{ height: 6 + Math.sin((i + 1) * 1.7) ** 2 * (listening ? 8 + level * 28 : 10), animationDelay: `${i * -0.045}s` }} />
           ))}
         </div>
+        {inputMode==='voiceos'?<>
+          <div className={`voiceos-shortcut ${shortcutHeld?'held':''}`} aria-label="VoiceOS shortcut Control plus Shift"><kbd>Ctrl</kbd><span>+</span><kbd>Shift</kbd></div>
+          <p className="voice-recording-status" role="status">{shortcutHeld?'Shortcut held · speak through VoiceOS':text.trim()?'Command ready to send':'Hold to speak · release to insert'}</p>
+          <div className="voice-controls"><button disabled={pending} onClick={()=>prepareVoiceOS(true)}>New command</button><button className="text-button" onClick={()=>{setInputMode('browser');setStatus('Ready');}}>Use browser mic</button></div>
+          <p className="voiceos-helper">VoiceOS desktop must be running. Agent Mode can also update this calendar directly.</p>
+        </>:<>
         <p className="voice-recording-status" role="status"><span className={`recording-dot ${listening ? 'active' : ''}`} />{status}</p>
         <div className="voice-controls">
           <button disabled={processing} onClick={() => (listening || starting ? endRecording() : void start())}>
             {listening || starting ? 'Stop Recording' : 'Start Recording'}
           </button>
-          <button className="text-button" aria-label="Open transcript editor" onClick={() => setEditorOpen(true)}>Type</button>
+          <button className="text-button" onClick={() => prepareVoiceOS()}>Use VoiceOS</button>
         </div>
+        </>}
       </section>
     </>
   );

@@ -1,5 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import {isVoiceOSShortcut} from '../src/features/academic-ui/voiceShortcut';
+
+test('VoiceOS shortcut accepts only the fresh Ctrl+Shift modifier chord',()=>{
+ const chord={key:'Shift',ctrlKey:true,shiftKey:true,altKey:false,metaKey:false,repeat:false,isComposing:false};
+ assert.equal(isVoiceOSShortcut(chord),true);
+ assert.equal(isVoiceOSShortcut({...chord,key:'Control'}),true);
+ for(const extra of [{altKey:true},{metaKey:true},{repeat:true},{isComposing:true},{key:'I'},{ctrlKey:false},{shiftKey:false}])assert.equal(isVoiceOSShortcut({...chord,...extra}),false);
+});
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
