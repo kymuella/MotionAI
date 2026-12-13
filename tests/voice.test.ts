@@ -4,6 +4,16 @@ import {isVoiceOSShortcut,createDictationAutoSend} from '../src/features/academi
 import {createReplyNarrator} from '../src/features/academic-ui/replyNarration';
 import {cleanVoiceTranscript} from '../shared/voiceTranscript';
 import {cleanVoiceHistory} from '../src/features/academic-ui/VoiceExperience';
+import {moveEventStart,eventDraft} from '../src/features/academic-ui/CalendarEventEditor';
+
+test('moving a start time or day preserves event duration, including midnight',async()=>{
+ const {createSeed}=await import('../server/core/seed');const s=createSeed(),draft=eventDraft(s,'study','today-calculus');
+ assert.equal(moveEventStart(draft,draft.date,'18:00',s.profile.timezone).endTime,'18:45');
+ assert.equal(moveEventStart({...draft,endTime:'14:03'},draft.date,'18:00',s.profile.timezone).endTime,'18:03');
+ const next=moveEventStart(draft,'2026-10-20','19:00',s.profile.timezone);assert.equal(next.endDate,'2026-10-20');assert.equal(next.endTime,'19:45');
+ const late=moveEventStart(draft,draft.date,'23:30',s.profile.timezone);assert.equal(late.endDate,'2026-10-20');assert.equal(late.endTime,'00:15');
+ assert.equal(moveEventStart({...draft,time:''},draft.date,'16:00',s.profile.timezone).endTime,'16:30');
+});
 
 test('transcription credits never become commands or stale conversation turns',async t=>{
  for(const phrase of ['Transcription by CastingWords','Transcripton by castingwords.','Transcribed by Casting Words','“Transcription by CastingWords.”','Transcription by CastingWords. Transcription by CastingWords.'])assert.equal(cleanVoiceTranscript(phrase),'');

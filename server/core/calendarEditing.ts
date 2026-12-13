@@ -4,7 +4,7 @@ import type {StudySession,ScheduleChangeProposal} from '../../shared/types';
 import type {Store} from './store';
 import {schemas} from './validation';
 import {requireRecord,ServiceError} from './errors';
-import {validateSchedule} from '../features/academic/engine';
+import {allocate,validateSchedule} from '../features/academic/engine';
 import {previewAfterEdit} from '../features/academic/services';
 import {calendarTimestamp} from '../../shared/calendarTime';
 
@@ -31,12 +31,30 @@ export function calendarEditing(store:Store):Pick<ApplicationServices,'editCalen
     const courseId=input.courseId||before?.courseId;requireRecord(state.courses.find(c=>c.id===courseId),'Course');
     if(before&&courseId!==before.courseId)throw new ServiceError('INVALID_INPUT','Keep the existing session course.');
     const durationMinutes=(Date.parse(input.end)-Date.parse(input.start))/60000;
-    if(!Number.isInteger(durationMinutes)||durationMinutes<5||durationMinutes>240||date!==last)throw new ServiceError('INVALID_INPUT','Study sessions must last 5–240 minutes within one local day.');
-    const after:StudySession={...before,id:before?.id||randomUUID(),courseId:courseId!,title:input.title||before?.title||'Study session',date,durationMinutes,status:'planned',mode:'timed',start:input.start,end:input.end};
-    const next=state.sessions.filter(s=>s.id!==after.id).concat(after);
-    validateSchedule(state,next,new Set([date,...(before?[before.date]:[])]));
+    if(!Number.isInteger(durationMinutes)||durationMinutes<1||durationMinutes>240||date!==last)throw new ServiceError('INVALID_INPUT','Study sessions must last 1–240 minutes within one local day.');
+    const after:StudySession={...before,id:before?.id||randomUUID(),courseId:courseId!,title:input.title||before?.title||'Study session',date,durationMinutes,status:'planned',mode:'timed',start:input.start,end:input.end,manual:true};
+    // Fixed events/history remain protected. Other planned work can be reflowed
+    // by the same engine instead of rejecting every edit in a full calendar.
+    try{validateSchedule(state,state.sessions.filter(s=>s.status!=='planned').concat(after),new Set([date]));}
+    catch(error){
+      if(!(error instanceof ServiceError)||!/overlap|availability|capacity/i.test(error.message))throw error;
+      const blocked=[...state.commitments,...state.assessments.filter(a=>a.start&&a.end),...state.sessions.filter(s=>s.status==='completed'&&s.mode==='timed')].find(e=>'start' in e&&'end' in e&&e.start&&e.end&&Date.parse(e.start)<Date.parse(input.end)&&Date.parse(e.end)>Date.parse(input.start));
+      if(blocked)throw new ServiceError('INVALID_INPUT',`That time overlaps "${blocked.title}". Choose another time; fixed events and completed sessions stay in place.`);
+      const weekday=(new Date(`${date}T12:00:00Z`).getUTCDay()+6)%7+1;
+      const windows=state.availability.filter(a=>a.weekday===weekday).map(a=>`${a.startTime}–${a.endTime}`).join(', ')||'none';
+      throw new ServiceError('INVALID_INPUT',`That session does not fit your remaining study availability on ${date} (${windows}). Choose another time or update availability in Settings.`);
+    }
+    let next=state.sessions.filter(s=>s.id!==after.id).concat(after),unscheduledMinutes=0;
+    try{validateSchedule(state,next,new Set([date,...(before?[before.date]:[])]));}
+    catch(error){
+      if(!(error instanceof ServiceError)||error.code!=='INVALID_INPUT')throw error;
+      const result=allocate({...state,sessions:next},state.today,state.profile.semesterEnd,'Manual calendar edit',new Set([after.id]));
+      next=result.sessions;unscheduledMinutes=result.unscheduledMinutes;
+    }
     const reason=`Manual calendar edit: ${after.title}`;
-    const proposal:ScheduleChangeProposal={id:randomUUID(),sourceRevision:state.revision+1,reason,severity:'major',status:'pending',unscheduledMinutes:0,changes:[{id:randomUUID(),sessionId:after.id,before,after,reason}]};
+    const previous=new Map(state.sessions.map(s=>[s.id,s])),following=new Map(next.map(s=>[s.id,s]));
+    const changes=[...new Set([after.id,...previous.keys(),...following.keys()])].flatMap(id=>{const a=previous.get(id)||null,b=following.get(id)||null;return id!==after.id&&JSON.stringify(a)===JSON.stringify(b)?[]:[{id:randomUUID(),sessionId:id,before:a,after:b,reason}];});
+    const proposal:ScheduleChangeProposal={id:randomUUID(),sourceRevision:state.revision+1,reason,severity:'major',status:'pending',unscheduledMinutes,changes};
     state.proposals.push(proposal);if(input.notes!==undefined){state.eventNotes??={};state.eventNotes[`study:${after.id}`]=input.notes;}return {event:after,proposal};
    }
    if(!input.confirmed)throw new ServiceError('APPROVAL_REQUIRED','Confirm the event title and exact times before saving.');

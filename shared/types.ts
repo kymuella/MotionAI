@@ -7,7 +7,7 @@ export interface Assessment { id: ID; courseId: ID; title: string; dueDate: Loca
 export interface AcademicGoal { id: ID; courseId: ID; targetGrade: number; weeklyMinutes: number }
 export interface Availability { id: ID; weekday: number; startTime: string; endTime: string } // Monday=1, Sunday=7; HH:mm
 export interface Commitment { id: ID; title: string; start: Timestamp; end: Timestamp }
-interface SessionBase { id: ID; courseId: ID; assessmentId?: ID; date: LocalDate; durationMinutes: number; status: 'planned' | 'completed' | 'missed'; title: string }
+interface SessionBase { id: ID; courseId: ID; assessmentId?: ID; date: LocalDate; durationMinutes: number; status: 'planned' | 'completed' | 'missed'; title: string; manual?:boolean }
 export type StudySession = SessionBase & ({ mode: 'timed'; start: Timestamp; end: Timestamp } | { mode: 'flexible' });
 export interface StudyLog { id: ID; sessionId: ID; date: LocalDate; actualMinutes: number; status: 'completed' | 'missed'; confidence?: number }
 export interface DailyCheckIn { id: ID; date: LocalDate; confidence: Record<ID, number>; note: string }

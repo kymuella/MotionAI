@@ -95,7 +95,7 @@ export function validateSchedule(state: StudentContext, sessions: StudySession[]
 }
 
 interface Task { courseId: string; start: string; end: string; remaining: number; assigned: number; score: number; recoveryId?: string }
-export function allocate(state: StudentContext, requestedStart: string, requestedEnd: string, reason = '') {
+export function allocate(state: StudentContext, requestedStart: string, requestedEnd: string, reason = '', pinnedSessionIds:ReadonlySet<string>=new Set()) {
   const start=[requestedStart,state.today,state.profile.semesterStart].sort().at(-1)!;
   const end=[requestedEnd,state.profile.semesterEnd].sort()[0];
   if(start>end) return {sessions:state.sessions,unscheduledMinutes:0,outstandingCatchUpMinutes:0};
@@ -169,12 +169,15 @@ export function allocate(state: StudentContext, requestedStart: string, requeste
     for(const s of kept.filter(s=>s.date===date && s.status!=='missed')) {
       if(s.mode==='timed') slots=subtract(slots,Date.parse(s.start),Date.parse(s.end)); else flexible+=s.durationMinutes;
     }
-    const candidates=editable.filter(s=>s.date===date && !skipCourseDays.has(`${s.courseId}:${date}`)).sort((a,b)=>a.mode===b.mode?a.id.localeCompare(b.id):a.mode==='timed'?-1:1);
+    const pinPriority=(s:StudySession)=>pinnedSessionIds.has(s.id)?2:s.manual?1:0;
+    const candidates=editable.filter(s=>s.date===date && !skipCourseDays.has(`${s.courseId}:${date}`)).sort((a,b)=>pinPriority(b)-pinPriority(a)||(a.mode===b.mode?a.id.localeCompare(b.id):a.mode==='timed'?-1:1));
     for(let s of candidates) {
-      if(s.title!=='Catch-up study' && s.durationMinutes>state.profile.preferredSessionMinutes) continue;
-      const task=tasks.find(t=>t.courseId===s.courseId && t.start<=date && t.end>=date && t.remaining>=s.durationMinutes && (t.recoveryId ? t.recoveryId===s.id : !recovery.has(s.id)));
-      if(!task || (s.assessmentId && !state.assessments.some(a=>a.id===s.assessmentId && a.dueDate>=date))) continue;
+      const pinned=pinnedSessionIds.has(s.id)||!!s.manual;
+      if(!pinned && s.title!=='Catch-up study' && s.durationMinutes>state.profile.preferredSessionMinutes) continue;
+      const task=tasks.find(t=>t.courseId===s.courseId && t.start<=date && t.end>=date && (pinned||t.remaining>=s.durationMinutes) && (t.recoveryId ? t.recoveryId===s.id : !recovery.has(s.id)));
+      if((!task&&!pinned) || (s.assessmentId && !state.assessments.some(a=>a.id===s.assessmentId && a.dueDate>=date))) continue;
       let next=reserve(slots,s);
+      if(!next&&pinnedSessionIds.has(s.id))throw new ServiceError('INVALID_INPUT','The selected time conflicts with a fixed event or is outside your study availability.');
       if(!next && s.mode==='timed') {
         const duration=s.durationMinutes*60000, old=Date.parse(s.start);
         const options=slots.filter(w=>w.end-w.start>=duration).map(w=>Math.max(w.start,Math.min(old,w.end-duration))).sort((a,b)=>Math.abs(a-old)-Math.abs(b-old)||a-b);
@@ -185,7 +188,7 @@ export function allocate(state: StudentContext, requestedStart: string, requeste
       }
       if(!next || total(next)<flexible+(s.mode==='flexible'?s.durationMinutes:0)) continue;
       slots=next; if(s.mode==='flexible') flexible+=s.durationMinutes;
-      generated.push(s); task.remaining-=s.durationMinutes; task.assigned+=s.durationMinutes;
+      generated.push(s); if(task){task.remaining=Math.max(0,task.remaining-s.durationMinutes);task.assigned+=s.durationMinutes;}
     }
     const minBlock = Math.min(30, state.profile.preferredSessionMinutes);
     const snapTime = (t: number, lo: number, hi: number, stepMin: number) => {

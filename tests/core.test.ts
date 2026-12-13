@@ -8,6 +8,26 @@ import { createServices } from '../server/core/services';
 import { schemas } from '../server/core/validation';
 import {localEventTime,calendarTimestamp} from '../shared/calendarTime';
 
+test('editing an engine-filled calendar preserves the requested move or extension and reflows planned work',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'motion-edit-filled-'));
+ try{
+  const store=await openStore(join(dir,'db.json')),services=createServices(store),before=store.read();
+  const generated=await services.generateSemesterPlan({start:before.today,end:before.semester.end});await services.applyScheduleChanges({proposalId:generated.id,approved:true});
+  const full=store.read();assert.ok(full.sessions.length>200);
+  const edited=await services.editCalendarEvent({kind:'study',id:'today-calculus',start:'2026-10-19T14:00:00-04:00',end:'2026-10-19T15:30:00-04:00',expectedRevision:full.revision});
+  assert.ok(edited.proposal);assert.equal(edited.proposal.changes.find(c=>c.sessionId==='today-calculus')?.after?.durationMinutes,90);assert.deepEqual(store.read().sessions,full.sessions,'reflow is previewed before approval');
+  await services.applyScheduleChanges({proposalId:edited.proposal.id,approved:true});assert.equal(store.read().sessions.find(s=>s.id==='today-calculus')!.durationMinutes,90);
+  const move=await services.editCalendarEvent({kind:'study',id:'today-calculus',start:'2026-10-19T17:00:00-04:00',end:'2026-10-19T18:30:00-04:00',expectedRevision:store.read().revision});await services.applyScheduleChanges({proposalId:move.proposal!.id,approved:true});
+  const moved=store.read().sessions.find(s=>s.id==='today-calculus')!;assert.equal(moved.mode==='timed'&&Date.parse(moved.start),Date.parse('2026-10-19T17:00:00-04:00'));assert.equal(moved.durationMinutes,90);
+  const resizedOther=await services.editCalendarEvent({kind:'study',id:'today-physics',start:'2026-10-19T16:00:00-04:00',end:'2026-10-19T17:30:00-04:00',expectedRevision:store.read().revision});assert.equal(resizedOther.proposal!.changes[0].sessionId,'today-physics');await services.applyScheduleChanges({proposalId:resizedOther.proposal!.id,approved:true});
+  const pinned=store.read().sessions.find(s=>s.id==='today-physics')!;assert.equal(pinned.manual,true);
+  const refreshed=await services.previewScheduleChanges({reason:'Ordinary adaptive refresh after manual editing'});assert.ok(!refreshed.changes.some(c=>c.sessionId===pinned.id&&JSON.stringify(c.after)!==JSON.stringify(pinned)),'a later replan preserves a valid manual duration and placement');
+  const {validateSchedule}=await import('../server/features/academic/engine');validateSchedule(store.read(),store.read().sessions,new Set(store.read().sessions.filter(s=>s.status==='planned').map(s=>s.date)));
+  assert.deepEqual(store.read().logs,before.logs);assert.deepEqual(store.read().commitments,before.commitments);assert.deepEqual(store.read().assessments,before.assessments);
+  assert.deepEqual((await openStore(join(dir,'db.json'))).read().sessions,JSON.parse(JSON.stringify(store.read().sessions)));
+ }finally{await rm(dir,{recursive:true,force:true});}
+});
+
 test('event notes persist independently of schedule history and export valid calendar snapshots',async()=>{
  const dir=await mkdtemp(join(tmpdir(),'motion-notes-'));
  try{
@@ -74,7 +94,7 @@ test('calendar placement previews exact edits, validates conflicts, protects his
   await services.applyScheduleChanges({proposalId:result.proposal!.id,approved:true});
   const moved=store.read().sessions.find(x=>x.id==='today-calculus')!;assert.equal(moved.durationMinutes,60);assert.equal(moved.mode==='timed'&&moved.start,'2026-10-19T18:00:00-04:00');
   const snapshot=store.read();
-  await assert.rejects(edit({start:'2026-10-19T15:00:00-04:00',end:'2026-10-19T16:00:00-04:00'}),/overlap|availability/);
+  await assert.rejects(edit({start:'2026-10-20T12:00:00-04:00',end:'2026-10-20T13:00:00-04:00'}),/overlap|availability/);
   assert.deepEqual(store.read(),snapshot,'invalid edits roll back atomically');
   await assert.rejects(edit({start:'2026-10-19T09:00:00-04:00',end:'2026-10-19T10:00:00-04:00'}),/availability/);
   await assert.rejects(edit({id:'past-calculus'}),/Completed and past/);
