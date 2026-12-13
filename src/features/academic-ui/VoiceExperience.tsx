@@ -179,6 +179,8 @@ export function VoiceExperience({
   const [level, setLevel] = useState(0);
   const [inputMode,setInputMode]=useState<'voiceos'|'browser'>('voiceos');
   const [shortcutHeld,setShortcutHeld]=useState(false);
+  const [modifiers,setModifiers]=useState({ctrl:false,shift:false});
+  const [sentText,setSentText]=useState('');
   const transcript=useRef<HTMLTextAreaElement>(null);
   const shortcutLatch=useRef(false);
   const autoSendCancelled=useRef(false);
@@ -267,7 +269,7 @@ export function VoiceExperience({
     dictationAutoSend.cancel();
     autoSendCancelled.current=false;
     endRecording();setInputMode('voiceos');setEditorOpen(true);
-    if(clear)setText('');
+    if(clear){setText('');setSentText('');}
     if(!active)onOpen?.();
     setStatus('Ready for VoiceOS');
     requestAnimationFrame(()=>transcript.current?.focus({preventScroll:true}));
@@ -277,6 +279,7 @@ export function VoiceExperience({
   useEffect(()=>{
     function releaseShortcut(){if(shortcutLatch.current)dictationAutoSend.release();shortcutLatch.current=false;setShortcutHeld(false);}
     function down(event:KeyboardEvent){
+      setModifiers({ctrl:event.ctrlKey,shift:event.shiftKey});
       if(event.key==='Escape'){autoSendCancelled.current=true;dictationAutoSend.cancel();shortcutLatch.current=false;setShortcutHeld(false);return;}
       if(!isVoiceOSShortcut(event)||shortcutLatch.current||processingRef.current||busy)return;
       // Dictation into course/settings fields must keep its original target.
@@ -285,9 +288,10 @@ export function VoiceExperience({
       shortcutLatch.current=true;prepareVoiceOS(true);dictationAutoSend.arm();setShortcutHeld(true);
       // Let VoiceOS receive its OS shortcut. This does not launch or record audio in the browser.
     }
-    function up(event:KeyboardEvent){if(event.key==='Control'||event.key==='Shift')releaseShortcut();}
-    window.addEventListener('keydown',down);window.addEventListener('keyup',up);window.addEventListener('blur',releaseShortcut);
-    return()=>{window.removeEventListener('keydown',down);window.removeEventListener('keyup',up);window.removeEventListener('blur',releaseShortcut);};
+    function up(event:KeyboardEvent){setModifiers({ctrl:event.ctrlKey,shift:event.shiftKey});if(event.key==='Control'||event.key==='Shift')releaseShortcut();}
+    function blur(){setModifiers({ctrl:false,shift:false});releaseShortcut();}
+    window.addEventListener('keydown',down);window.addEventListener('keyup',up);window.addEventListener('blur',blur);
+    return()=>{window.removeEventListener('keydown',down);window.removeEventListener('keyup',up);window.removeEventListener('blur',blur);};
   },[active,busy]);
 
   async function start() {
@@ -295,6 +299,7 @@ export function VoiceExperience({
     endRecording();
     dictationAutoSend.cancel();
     setInputMode('browser');setShortcutHeld(false);
+    setSentText('');
     setText('');
     setEditorOpen(true);
     const Constructor = (window as SpeechWindow).SpeechRecognition || (window as SpeechWindow).webkitSpeechRecognition;
@@ -357,7 +362,8 @@ export function VoiceExperience({
       setHistory(prev => [...prev.slice(-38), { role: 'user', text: command }, { role: 'assistant', text: result.reply, ...(result.card ? { card: result.card } : {}) }]);
       setResponse(result);
       received(result);
-      setText('');
+      setText(command);
+      setSentText(command);
       if (result.mutated) run(() => Promise.resolve());
     } catch (e) {
       if (!alive.current) return;
@@ -506,7 +512,8 @@ export function VoiceExperience({
     <>
       <section hidden={!editorOpen} className="voice-window voice-transcript" aria-label="Transcript editor">
         <div className="voice-window-heading">
-          <strong>{inputMode==='voiceos'?'VoiceOS command':'Browser transcript'}</strong>
+          <strong>{inputMode==='voiceos'?'VoiceOS command':'Live transcript'}</strong>
+          {inputMode==='voiceos'&&<div className="voiceos-shortcut voiceos-shortcut-inline" aria-label={`Ctrl ${modifiers.ctrl?'pressed':'released'}, Shift ${modifiers.shift?'pressed':'released'}`}><kbd data-pressed={modifiers.ctrl}>Ctrl</kbd><span>+</span><kbd data-pressed={modifiers.shift}>Shift</kbd></div>}
           <button className="voice-close" aria-label="Close transcript editor" onClick={() => { autoSendCancelled.current=true;dictationAutoSend.cancel();endRecording(); setEditorOpen(false); }}>×</button>
         </div>
         <textarea
@@ -515,13 +522,13 @@ export function VoiceExperience({
           aria-describedby="voice-input-hint"
           placeholder={inputMode==='voiceos'?'Hold Ctrl + Shift, speak, then release to send automatically.':'Speak or type your command...'}
           value={text}
-          onChange={e => { if (listening || starting) endRecording(); setText(e.target.value);if(inputMode==='voiceos')dictationAutoSend.update(e.target.value); }}
+          onChange={e => { if (listening || starting) endRecording(); setSentText('');setText(e.target.value);if(inputMode==='voiceos')dictationAutoSend.update(e.target.value); }}
           onPaste={()=>{if(inputMode==='voiceos'&&!autoSendCancelled.current&&!processingRef.current&&!busy){dictationAutoSend.arm();dictationAutoSend.release();}}}
-          onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !pending && !listening && !starting && text.trim()) { e.preventDefault(); void submit(); } }}
+          onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !pending && !listening && !starting && text.trim()&&text.trim()!==sentText) { e.preventDefault(); void submit(); } }}
         />
         <div className="voice-editor-actions">
-          <small id="voice-input-hint">{inputMode==='voiceos'?'Dictation and pasted commands auto-send. Esc cancels.':'Browser speech recognition · review and send.'}</small>
-          <button disabled={pending || listening || starting || !text.trim()} onClick={() => void submit()}>Send</button>
+          <small id="voice-input-hint" role="status">{processing?'Sending your command…':shortcutHeld?'Shortcut held · VoiceOS text arrives after release.':listening?'Listening · words appear as you speak.':sentText===text.trim()&&sentText?'Sent · hold Ctrl + Shift for a new command.':inputMode==='voiceos'?'VoiceOS inserts text after release · auto-send · Esc cancels.':'Browser speech recognition · review and send.'}</small>
+          <button disabled={pending || listening || starting || !text.trim()||text.trim()===sentText} onClick={() => void submit()}>Send</button>
         </div>
       </section>
 
@@ -640,7 +647,7 @@ export function VoiceExperience({
           ))}
         </div>
         {inputMode==='voiceos'?<>
-          <div className={`voiceos-shortcut ${shortcutHeld?'held':''}`} aria-label="VoiceOS shortcut Control plus Shift"><kbd>Ctrl</kbd><span>+</span><kbd>Shift</kbd></div>
+          <div className="voiceos-shortcut" aria-label={`Ctrl ${modifiers.ctrl?'pressed':'released'}, Shift ${modifiers.shift?'pressed':'released'}`}><kbd data-pressed={modifiers.ctrl}>Ctrl</kbd><span>+</span><kbd data-pressed={modifiers.shift}>Shift</kbd></div>
           <p className="voice-recording-status" role="status">{shortcutHeld?'Shortcut held · speak through VoiceOS':processing?'Sending your command...':'Hold to speak · release to auto-send'}</p>
           <div className="voice-controls"><button disabled={pending} onClick={()=>prepareVoiceOS(true)}>New command</button><button className="text-button" onClick={()=>{dictationAutoSend.cancel();setInputMode('browser');setStatus('Ready');}}>Use browser mic</button></div>
           <p className="voiceos-helper">VoiceOS desktop must be running. Agent Mode can also update this calendar directly.</p>

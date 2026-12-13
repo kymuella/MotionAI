@@ -148,3 +148,15 @@ body{background:#faf9fd}.workspace-shell{min-height:100vh;color:#302d3c}.topbar{
 
 /* VoiceOS owns desktop capture; the web field receives ordinary dictation input. */
 .voice-recording:has(.voiceos-shortcut){width:min(360px,calc(100vw - 32px));max-height:calc(38dvh - 24px);padding:12px 18px}.voiceos-mode-label{font-size:10px;font-weight:700;color:#8c73b5;letter-spacing:.5px;margin-bottom:3px}.voice-recording:has(.voiceos-shortcut) .sound-wave{height:25px}.voiceos-shortcut{display:flex;align-items:center;justify-content:center;gap:7px;margin:6px 0 9px;color:#b4a6c4}.voiceos-shortcut kbd{font-family:inherit;font-size:15px;font-weight:600;background:#f8f5fd;color:#7a5daa;border:1px solid #e7def3;border-bottom-width:3px;border-radius:8px;padding:7px 14px;transition:background .18s,transform .18s}.voiceos-shortcut.held kbd{background:#ece1ff;border-color:#b79ada;transform:translateY(2px)}.voiceos-helper{font-size:9px!important;color:#a597b1!important;line-height:1.5!important;margin:8px 0 0!important}.voice-editor-actions{align-items:center;gap:12px;justify-content:space-between}.voice-editor-actions small{font-size:10px;line-height:1.4;color:#9c8bac;max-width:70%}.voice-editor-actions button{flex-shrink:0}@media(max-width:760px){.voice-recording:has(.voiceos-shortcut){width:min(310px,calc(100vw - 110px));max-height:32dvh;padding:10px}.voiceos-shortcut kbd{font-size:12px;padding:5px 9px}.voiceos-helper{font-size:8px!important}.voice-controls{flex-wrap:wrap}.voice-recording:has(.voiceos-shortcut) .sound-wave{height:18px}}@media(max-height:550px){.voice-recording:has(.voiceos-shortcut){max-height:32dvh}.voice-recording:has(.voiceos-shortcut) .sound-wave,.voiceos-helper{display:none}.voiceos-shortcut{margin:3px 0}.voiceos-shortcut kbd{font-size:11px;padding:3px 8px}.voiceos-mode-label{display:none}}
+/* Transcript uses the same blurple as the workspace actions. */
+.voice-transcript{background:linear-gradient(125deg,#fff 10%,#f2efff 65%,#eef0ff);border:1px solid #dcd5f6;box-shadow:0 12px 40px #7565d826;overflow-y:auto}
+.voice-transcript .voice-window-heading{color:#6554c7;gap:10px}
+.voice-transcript textarea{color:#7565d8;caret-color:#6554c7;font-weight:600;background:linear-gradient(115deg,#ffffffd9,#f5f1ffd9);border-color:#dfd8f5;box-shadow:inset 0 1px 4px #7565d808}
+.voice-transcript textarea::placeholder{color:#958bb9;font-weight:400;opacity:1}
+.voice-transcript textarea::selection{background:#d9d1ff;color:#44338e}
+.voiceos-shortcut kbd{transition:background .1s,color .1s,transform .1s,box-shadow .1s}
+.voiceos-shortcut kbd[data-pressed="true"]{color:white;background:linear-gradient(135deg,#7565d8,#9170e5);border-color:#6554c7;box-shadow:0 2px 10px #7565d83d;transform:translateY(2px)}
+.voiceos-shortcut-inline{margin:0 0 0 auto;gap:4px}
+.voiceos-shortcut-inline kbd{font-size:10px;padding:3px 7px;border-radius:5px;border-bottom-width:2px}
+.voice-transcript .voice-editor-actions small{color:#7c70a4}
+@media(max-width:420px){.voice-transcript .voice-window-heading{font-size:12px;gap:6px}.voiceos-shortcut-inline kbd{font-size:9px;padding:3px 5px}}
