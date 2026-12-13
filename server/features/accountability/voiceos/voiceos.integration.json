@@ -344,8 +344,8 @@
     },
     {
       "name": "manage_document",
-      "title": "Rename or remove an uploaded document",
-      "description": "Rename a course document or remove its listing using its exact ID from get_workspace. Removal requires an explicit student request; use action rename for title edits. Uploading/replacing file bytes still requires the website file picker; never invent a document or file content.",
+      "title": "Upload, replace, rename or remove a course document",
+      "description": "Manage uploaded course files through MotionAI: upload requires course, title, filename and actual base64 file bytes; replace requires the existing document ID plus filename/base64 and preserves omitted title/course; rename requires ID/title; remove requires ID and an explicit request. Read get_workspace for IDs. Never invent file bytes or claim access to local files. If VoiceOS has not supplied the file contents, ask the student to choose the file in the website Courses document picker. File limit 10 MB. PDF syllabus interpretation still uses read_pending_syllabus/stage_syllabus_review after upload. Only student-requested content is saved.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -353,6 +353,8 @@
           "action": {
             "type": "string",
             "enum": [
+              "upload",
+              "replace",
               "rename",
               "remove"
             ]
@@ -362,15 +364,31 @@
             "minLength": 1,
             "maxLength": 200
           },
+          "course": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Course name, code or nickname as the student said it, e.g. \"calc\", \"Calculus II\", \"MATH 201\", \"physics\"."
+          },
           "title": {
             "type": "string",
             "minLength": 1,
             "maxLength": 150
+          },
+          "filename": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "base64": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 14000000,
+            "pattern": "^[A-Za-z0-9+/=\\r\\n]+$"
           }
         },
         "required": [
-          "action",
-          "id"
+          "action"
         ],
         "additionalProperties": false
       },

@@ -102,6 +102,7 @@ function pickProactiveReminder(ctx: StudentContext): ProactiveReminder | null {
 }
 
 function StructuredCard({ card }: { card: VoiceAssistantCard }) {
+  if(card.kind==='agenda')return <section className="ai-agenda-card"><header className="ai-card-header"><strong>{card.title}</strong><span className="ai-card-sub">{card.dateLabel}</span></header><div className="ai-agenda-list">{card.events.map(item=><article className="ai-agenda-event" style={{borderLeftColor:item.color}} key={item.id}><div className="ai-agenda-time">{item.time}<span>{item.status}</span></div><div><strong>{item.course}</strong><p>{item.title}</p><small>{item.detail}</small></div></article>)}</div>{!card.events.length&&<p className="quiet">No timed events in this range.</p>}{card.flexible.length>0&&<section className="ai-flexible-tasks"><h4>Flexible study · choose your time</h4>{card.flexible.map(item=><article key={item.id}><i className="course-dot" style={{background:item.color}}/><div><strong>{item.course} · {item.title}</strong><small>{item.detail}</small></div></article>)}</section>}{card.moreCount>0&&<small className="ai-more">{card.moreCount} more items on your calendar</small>}</section>;
   if (card.kind === 'briefing') {
     return (
       <div className="ai-briefing-card">
@@ -118,9 +119,9 @@ function StructuredCard({ card }: { card: VoiceAssistantCard }) {
             <span className="ai-section-label">Your focus today</span>
             <ul>
               {card.focus.map((item, idx) => (
-                <li key={idx}>
+                <li className="ai-focus-row" style={{borderLeftColor:item.color}} key={idx}>
                   <i className="course-dot" style={{ background: item.color }} />
-                  <span><strong>{item.course}</strong> · {item.time} ({item.durationMinutes}m)</span>
+                  <span><strong>{item.course}</strong><small>{item.title}</small><small>{item.time} · {item.durationMinutes} min</small></span>
                 </li>
               ))}
             </ul>
@@ -132,6 +133,7 @@ function StructuredCard({ card }: { card: VoiceAssistantCard }) {
             <small>{card.watchOut.detail}</small>
           </div>
         )}
+        {card.deadlines.length>0&&<section className="ai-upcoming-deadlines"><h4>Coming up</h4>{card.deadlines.map((d,i)=><div key={i}><strong>{d.course} · {d.title}</strong><small>{d.dueDate} · {d.weightPercent}% of grade</small></div>)}</section>}
       </div>
     );
   }
@@ -474,8 +476,9 @@ export function VoiceExperience({
   }, [context.sessions]);
 
   useEffect(() => {
-    conversationBottom.current?.scrollIntoView({
-      block: 'nearest',
+    const pane=conversationBottom.current?.parentElement,latest=conversationBottom.current?.previousElementSibling;
+    if(pane)pane.scrollTo({
+      top:latest?pane.scrollTop+latest.getBoundingClientRect().top-pane.getBoundingClientRect().top:pane.scrollHeight,
       behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
     });
   }, [history, processing, editorOpen]);
@@ -519,6 +522,8 @@ export function VoiceExperience({
   const needsApproval = response?.status === 'done' && response.schedule?.needsApproval;
   const companionState: CompanionState = listening||shortcutHeld
     ? 'listening'
+    : speaking
+      ? 'speaking'
     : rescheduling
       ? 'rescheduling'
       : processing
@@ -527,9 +532,7 @@ export function VoiceExperience({
           ? 'error'
           : celebrating
             ? 'celebrating'
-            : speaking
-              ? 'speaking'
-              : 'idle';
+            : 'idle';
 
   return (
     <>
@@ -605,7 +608,7 @@ export function VoiceExperience({
                   {turn.card ? (
                     <StructuredCard card={turn.card} />
                   ) : (
-                    <p className={turn.role === 'user' ? 'voice-user-turn' : 'voice-reply'}>{turn.text}</p>
+                    turn.role==='user'?<p className="voice-user-turn">{turn.text}</p>:<section className="ai-conversation-card"><header><span className="ai-reply-icon">✦</span> Mr. Motion</header>{turn.text.split(/\n\s*\n/).filter(Boolean).map((paragraph,i)=><p key={i}>{paragraph}</p>)}</section>
                   )}
                 </div>
               ))
@@ -653,11 +656,12 @@ export function VoiceExperience({
             <button className="text-button" onClick={() => setEditorOpen(true)}>Reply</button>
             <button className="text-button" disabled={pending} onClick={() => void submit('Morning briefing')}>Briefing</button>
             <button className="text-button" disabled={pending} onClick={() => void submit("I'm done studying for today.")}>Check-in</button>
+            <button className="text-button" disabled={pending} onClick={()=>void submit('Why?')}>Why this plan?</button>
           </div>
 
         </section>
         </>}
-        {agentMode&&<p className="agent-mode-guidance">Hold Ctrl + Alt to speak directly to VoiceOS. VoiceOS handles its own transcript, spoken replies and confirmations. Your calendar updates here automatically.</p>}
+        {agentMode&&<div className="ai-conversation-card"><header>✦ Chat with Mr. Motion through VoiceOS</header><p className="agent-mode-guidance">Hold Ctrl + Alt, ask a question, then keep the conversation going with follow-ups. VoiceOS can read your current planner and make changes across your calendar, courses, notes, documents and semesters. It handles its own transcript, spoken replies and confirmations.</p><small>{context.semester.label} · {context.courses.length} courses · {context.sessions.filter(s=>s.date===context.today&&s.status==='planned').length} study tasks today. Changes appear on this calendar automatically.</small></div>}
       </section>
 
       <CompanionDock state={companionState} open={editorOpen} onToggle={()=>{setAgentMode(false);setEditorOpen(true);}} bubble={null}/>

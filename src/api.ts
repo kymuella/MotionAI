@@ -17,6 +17,7 @@ export type VoiceAssistantCard =
       watchOut?: { course: string; color: string; detail: string };
       deadlines: Array<{ course: string; title: string; dueDate: string; weightPercent: number }>;
     }
+  | { kind: 'agenda'; title: string; dateLabel: string; events: Array<{id:string;title:string;course:string;color:string;time:string;detail:string;status:string}>; flexible: Array<{id:string;title:string;course:string;color:string;time:string;detail:string;status:string}>; moreCount:number }
   | {
       kind: 'proposal';
       headline: string;

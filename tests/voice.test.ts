@@ -150,6 +150,22 @@ test('VoiceOS edits all supported workspace data through shared services without
  }finally{await cleanup();}
 });
 
+test('Dictation agenda cards, contextual notes and coaching use shared data without an AI key',async()=>{
+ const {store,services,call,cleanup}=await makeTools();const previousOpenAI=process.env.OPENAI_API_KEY,previousGemini=process.env.GEMINI_API_KEY;process.env.OPENAI_API_KEY='';process.env.GEMINI_API_KEY='';const sessionId='rich-coach-test';
+ try{
+  const agenda=await handleVoiceCommand(services,{text:'Show my schedule this week',sessionId});assert.equal(agenda.card?.kind,'agenda');if(agenda.card?.kind==='agenda'){assert.ok(agenda.card.events.some(e=>e.course==='Calculus II'&&e.color==='#7a6cf0'));assert.ok(agenda.card.flexible.length>0);assert.ok(agenda.card.flexible.every(e=>e.time==='Flexible'));}
+  const next=await handleVoiceCommand(services,{text:'What next?',sessionId});assert.equal(next.card?.kind,'briefing');
+  const why=await handleVoiceCommand(services,{text:'Why?',sessionId});assert.match(why.reply,/available time|deadlines/);assert.equal(why.mutated,false);
+  const stress=await handleVoiceCommand(services,{text:"I'm overwhelmed",sessionId});assert.match(stress.reply,/one thing at a time/);assert.equal(stress.mutated,false);
+  const note=await handleVoiceCommand(services,{text:'Add a note to Research seminar: Bring physics notes',sessionId});assert.equal(note.pendingAction?.tool,'save_event_notes');await handleVoiceCommand(services,{confirm:{tool:note.pendingAction!.tool,args:note.pendingAction!.args},sessionId});
+  const followup=await handleVoiceCommand(services,{text:'Add a note: Bring water too',sessionId});await handleVoiceCommand(services,{confirm:{tool:followup.pendingAction!.tool,args:followup.pendingAction!.args},sessionId});assert.equal(store.read().eventNotes?.['commitment:seminar'],'Bring physics notes\nBring water too');
+  const dont=await handleVoiceCommand(services,{text:"Don't add a note: do not save this",sessionId});assert.equal(dont.mutated,false);assert.equal(dont.pendingAction,undefined);
+  const file=Buffer.from('Real selected file contents').toString('base64');const uploaded=await call('manage_document',{action:'upload',course:'physics',title:'Physics notes',filename:'notes.txt',base64:file});const id=(uploaded.saved as {id:string}).id;
+  await call('manage_document',{action:'replace',id,filename:'updated.txt',base64:Buffer.from('replacement').toString('base64')});const doc=store.read().documents.find(d=>d.id===id)!;assert.equal(doc.title,'Physics notes');assert.equal(doc.filename,'updated.txt');assert.equal(doc.size,11);
+  await assert.rejects(call('manage_document',{action:'upload',course:'physics',title:'Missing file'}),/actual selected file/);
+ }finally{clearVoiceSession(sessionId);if(previousOpenAI===undefined)delete process.env.OPENAI_API_KEY;else process.env.OPENAI_API_KEY=previousOpenAI;if(previousGemini===undefined)delete process.env.GEMINI_API_KEY;else process.env.GEMINI_API_KEY=previousGemini;await cleanup();}
+});
+
 test('VoiceOS manifest matches registered tools and follows confirmation & glance rules', async () => {
   const manifest = JSON.parse(await readFile(join(VOICEOS_DIR, 'voiceos.integration.json'), 'utf8'));
   const { tools, cleanup } = await makeTools();

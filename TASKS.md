@@ -87,3 +87,5 @@ Latest main frontend plus remote feature/engine eb50ca2 are integrated with exis
 - Cursor drag/resize now saves directly without opening the editor or a confirmation window. Verified real browser drag and resize, persistence after reload, stale-event rejection, conflict rollback and sequential preview/apply.
 
 - Expanded VoiceOS to 25 actions covering all currently supported planner data edits: profile/course/assessment details, event notes, document management, semester workspaces, plan generation and commitment cancellation. Verified shared-state persistence, history protection, real authenticated MCP transport and existing check-in/approval regressions.
+
+- Added color-coded Dictation agenda cards, richer briefing/conversation presentation, narration mouth animation with speaking priority, padded calendar feedback and contextual coaching/note follow-ups without an AI key. Expanded the existing VoiceOS document action to real upload/replacement; all 25 actions retain shared-state validation and history protection.

@@ -36,6 +36,7 @@ export type AssistantCard =
       watchOut?: { course: string; color: string; detail: string };
       deadlines: Array<{ course: string; title: string; dueDate: string; weightPercent: number }>;
     }
+  | { kind: 'agenda'; title: string; dateLabel: string; events: Array<{id:string;title:string;course:string;color:string;time:string;detail:string;status:string}>; flexible: Array<{id:string;title:string;course:string;color:string;time:string;detail:string;status:string}>; moreCount:number }
   | {
       kind: 'proposal';
       headline: string;
@@ -118,6 +119,8 @@ interface SessionState {
   awaitingBehindCourse?: boolean;
   lastCommitmentId?: string;
   hasPendingConfirm?: boolean;
+  lastCourseId?: string;
+  lastNoteEvent?: {kind:'study'|'commitment'|'assessment';id:string};
 }
 const sessions = new Map<string, SessionState>();
 
@@ -344,6 +347,18 @@ function buildBriefingCard(ctx: StudentContext): AssistantCard {
   };
 }
 
+function buildReadCard(ctx:StudentContext,name:string,data:Record<string,unknown>):AssistantCard|undefined{
+ if(name==='get_daily_briefing')return buildBriefingCard(ctx);
+ if(name!=='get_schedule')return undefined;
+ const start=String(data.start),end=String(data.end),clock=(value:string)=>new Intl.DateTimeFormat('en-US',{timeZone:ctx.profile.timezone,hour:'numeric',minute:'2-digit'}).format(new Date(value));
+ type Item=Extract<AssistantCard,{kind:'agenda'}>['events'][number];
+ const rows:Array<Item&{sort:string;flexible?:boolean}>=ctx.sessions.filter(s=>s.date>=start&&s.date<=end).map(s=>{const course=ctx.courses.find(c=>c.id===s.courseId);return {id:s.id,title:s.title,course:course?.name||'Study',color:course?.color||'#7565d8',time:s.mode==='timed'?`${clock(s.start)} – ${clock(s.end)}`:'Flexible',detail:`${s.date} · ${s.durationMinutes} min`,status:s.status,sort:s.mode==='timed'?s.start:`${s.date}T23:59`,flexible:s.mode==='flexible'};});
+ for(const c of (data.commitments||[]) as Array<{id:string;title:string;start:string;end:string}>)rows.push({id:c.id,title:c.title,course:'Personal event',color:'#8791a5',time:`${clock(c.start)} – ${clock(c.end)}`,detail:new Intl.DateTimeFormat('en-CA',{timeZone:ctx.profile.timezone}).format(new Date(c.start)),status:'Commitment',sort:c.start});
+ for(const a of (data.deadlines||[]) as Array<{id:string;title:string;course:string;dueDate:string;weightPercent:number}>)rows.push({id:a.id,title:a.title,course:a.course,color:ctx.courses.find(c=>c.name===a.course)?.color||'#d3944e',time:'Deadline',detail:`${a.dueDate} · ${a.weightPercent}% of grade`,status:'Assessment',sort:a.dueDate});
+ rows.sort((a,b)=>Date.parse(a.sort)-Date.parse(b.sort));const events=rows.filter(r=>!r.flexible),flexible=rows.filter(r=>r.flexible);
+ return {kind:'agenda',title:start===ctx.today&&start===end?'Your day at a glance':'Your calendar',dateLabel:start===end?start:`${start} – ${end}`,events:events.slice(0,12),flexible:flexible.slice(0,6),moreCount:Math.max(0,events.length-12)+Math.max(0,flexible.length-6)};
+}
+
 function buildProposalCard(schedule?: ScheduleSummary): AssistantCard | undefined {
   if (!schedule || (!schedule.changes.length && !schedule.unscheduledMinutes)) return undefined;
   return {
@@ -359,6 +374,7 @@ function buildProposalCard(schedule?: ScheduleSummary): AssistantCard | undefine
 // ---------- Natural-language parsing helpers ----------
 function findMentionedCourse(ctx: StudentContext, text: string): string | undefined {
   const lower = text.toLowerCase();
+
   const hasWord = (token: string) => new RegExp(`\\b${token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(lower);
   for (const c of ctx.courses) {
     const tokens = [c.name, c.code, c.id, ...c.name.split(/\s+/).filter(w => w.length >= 4)].map(s => s.toLowerCase());
@@ -817,6 +833,34 @@ function routeLocally(ctx: StudentContext, raw: string, session: SessionState):
   const text = normalizeTypos(raw.trim());
   const lower = text.toLowerCase();
 
+  const spokenCourse=findMentionedCourse(ctx,text);
+  const mentioned=spokenCourse?ctx.courses.filter(c=>{try{return resolveCourse(ctx,spokenCourse).id===c.id;}catch{return false;}}):[];
+  if(/\b(?:don't|do not)\s+(?:add|append|write|save|update|replace|upload)\b/i.test(text))return {conversational:'Understood. I have not changed anything.'};
+  if(mentioned.length===1)session.lastCourseId=mentioned[0].id;
+  const topic=mentioned.length===1?mentioned[0]:ctx.courses.find(c=>c.id===session.lastCourseId);
+  const preference=lower.match(/(?:prefer|preference|study best|switch.*study).*\b(morning|afternoon|evening)\b/);
+  if(preference)return {name:'update_profile',args:{studyPreference:preference[1]}};
+  const length=lower.match(/(?:preferred|prefer|make).*?(?:sessions?|blocks?).*?(\d+)\s*(?:minutes?|mins?)/)||lower.match(/(?:prefer|preferred).*?(\d+)\s*(?:minutes?|mins?).*?(?:sessions?|blocks?)/);
+  if(length)return {name:'update_profile',args:{preferredSessionMinutes:Number(length[1])}};
+  const note=text.match(/(?:add|append|write|save)\s+(?:a\s+)?note\b\s*(?:(?:to|for|on)\s+(.+?)\s*[:：]\s*|[:：]\s*)(.+)$/i);
+  if(note){
+   let target=note[1]?undefined:session.lastNoteEvent;
+   if(note[1]){const query=note[1].toLowerCase(),matches:Array<{kind:'study'|'commitment'|'assessment';id:string}>=[];
+    for(const c of ctx.commitments)if(query.includes(c.title.toLowerCase()))matches.push({kind:'commitment',id:c.id});
+    const noteCourse=findMentionedCourse(ctx,query);const noteTopic=noteCourse?resolveCourse(ctx,noteCourse):undefined;
+    if(noteTopic){const day=resolveDate(ctx,findDateToken(query)||'today'),study=ctx.sessions.filter(s=>s.courseId===noteTopic.id&&s.date===day&&s.status==='planned'&&(!/midterm|final|quiz/i.test(query)||/midterm|final|quiz/i.test(s.title)));for(const s of study)matches.push({kind:'study',id:s.id});}
+    if(matches.length===1)target=matches[0];else return {conversational:'Which event should I add that note to? Name the event and day; I will keep your existing notes.'};
+   }
+   if(!target)return {conversational:'Which event should I add the note to? For example: “Add a note to Research seminar: bring my laptop.”'};
+   session.lastNoteEvent=target;return {name:'save_event_notes',args:{...target,notes:note[2],mode:'append'}};
+  }
+  if(/^(?:why|why that|explain(?: that)?|tell me more)[?.!\s]*$/i.test(text)){
+   const briefing=buildMorningBriefing(ctx,ctx.today),priority=topic?briefing.priorities.find(p=>p.course===topic.name):briefing.priorities[0];
+   return {conversational:priority?`${priority.course}: ${priority.reason} Your plan also uses your available time and fixed commitments. Would you like to see today's schedule or adjust the plan?`:'Your planner considers deadlines, grades, difficulty and availability. Which course would you like to discuss?'};
+  }
+  if(/^(?:what(?:'s| is)? next|what should i (?:do|focus on)(?: next)?|where (?:do|should) i start)[?.!\s]*$/i.test(text))return {name:'get_daily_briefing',args:{}};
+  if(/\b(?:i(?:'m| am) (?:overwhelmed|stressed|tired)|too much (?:work|to do))\b/i.test(lower)){const plan=buildMorningBriefing(ctx,ctx.today),next=plan.priorities[0];return {conversational:`Let's take one thing at a time. ${next?`Your current priority is ${next.course}: ${next.reason}`:'We can start by looking at your next deadline.'} Would you like to review today's plan, or change your availability so the engine can propose a lighter schedule? Nothing has changed yet.`};}
+
   // ---- ACTION-FIRST: Explicit negation, cancellation, deletion & editing BEFORE any creation rules ----
 
   // A1. "Don't move my calculus session" / protect existing study session
@@ -1241,7 +1285,7 @@ async function executeVoiceCommand(services: ApplicationServices, input: VoiceCo
       recordTurn(session, 'assistant', res.reply);
       return res;
     }
-    if (input.confirm.tool === 'remove_commitment' || input.confirm.tool === 'edit_commitment') {
+    if ((input.confirm.tool === 'remove_commitment' && input.confirm.args.commitmentId !== undefined) || input.confirm.tool === 'edit_commitment') {
       const mode = process.env.OPENAI_API_KEY ? 'openai' : process.env.GEMINI_API_KEY ? 'gemini' : 'local';
       const id = String(input.confirm.args.commitmentId ?? '');
       const existing = ctx.commitments.find(c => c.id === id);
@@ -1382,7 +1426,7 @@ async function executeVoiceCommand(services: ApplicationServices, input: VoiceCo
     if (tool.readOnly) {
       const data = await tool.run(picked.tool.args);
       const reply = formatReadReply(tool.name, data);
-      const card = tool.name === 'get_daily_briefing' ? buildBriefingCard(ctx) : undefined;
+      const card = buildReadCard(ctx,tool.name,data);
       recordTurn(session, 'assistant', reply);
       return { status: 'done', mode: picked.mode, reply, tool: tool.name, mutated: false, ...(card ? { card } : {}), data };
     }
@@ -1516,7 +1560,7 @@ async function executeVoiceCommand(services: ApplicationServices, input: VoiceCo
   if (tool.readOnly) {
     const data = await tool.run(routed.args);
     const reply = formatReadReply(tool.name, data);
-    const card = tool.name === 'get_daily_briefing' ? buildBriefingCard(ctx) : undefined;
+    const card = buildReadCard(ctx,tool.name,data);
     recordTurn(session, 'assistant', reply);
     return { status: 'done', mode: 'local', reply, tool: tool.name, mutated: false, ...(card ? { card } : {}), data };
   }

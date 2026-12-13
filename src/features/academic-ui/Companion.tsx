@@ -123,6 +123,8 @@ export function Companion({
           )}
           {dragging ? (
             <ellipse className="robot-mouth-drag" cx="60" cy="67" rx="5" ry="4" fill="#9872cb" />
+          ) : state === 'speaking' ? (
+            <ellipse className="robot-mouth robot-mouth-speaking" cx="60" cy="67" rx="6" ry="4" fill="#9872cb" />
           ) : (
             <path
               className="robot-mouth"
