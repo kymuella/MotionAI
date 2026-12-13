@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
+import {cleanVoiceTranscript} from '../../../shared/voiceTranscript';
 import type { ApplicationServices } from '../../../shared/services';
 import type { StudentContext, StudyReport } from '../../../shared/types';
 import { ServiceError } from '../../core/errors';
@@ -1181,6 +1182,7 @@ function routeLocally(ctx: StudentContext, raw: string, session: SessionState):
 
 // ---------- Main entry point ----------
 export async function handleVoiceCommand(services: ApplicationServices, input: VoiceCommandInput): Promise<AssistantResponse> {
+  if('text' in input){const text=cleanVoiceTranscript(input.text);if(!text)return {status:'done',mode:'local',reply:'',mutated:false};input={...input,text};}
   try {
     return await executeVoiceCommand(services, input);
   } catch (err) {

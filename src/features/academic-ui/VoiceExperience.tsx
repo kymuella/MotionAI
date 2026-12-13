@@ -6,6 +6,7 @@ import type { ApplicationServices } from '../../../shared/services';
 import type { StudentContext } from '../../../shared/types';
 import {isVoiceOSShortcut,createDictationAutoSend} from './voiceShortcut';
 import {createReplyNarrator} from './replyNarration';
+import {cleanVoiceTranscript} from '../../../shared/voiceTranscript';
 
 export interface Recognition {
   continuous: boolean;
@@ -20,6 +21,14 @@ export interface Recognition {
 }
 type SpeechWindow = Window & { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition };
 interface ChatTurn { role: 'user' | 'assistant'; text: string; card?: VoiceAssistantCard }
+export function cleanVoiceHistory(turns:ChatTurn[]){
+ const history:ChatTurn[]=[];let discarded=false;
+ for(const turn of turns){
+  if(turn.role==='user'){const text=cleanVoiceTranscript(turn.text);discarded=!text;if(text)history.push({...turn,text});}
+  else if(!discarded)history.push(turn);
+ }
+ return {history,discarded};
+}
 
 // Each recording owns its listeners and builds text only from that recording's results.
 export function bindRecognition(rec: Recognition, callbacks: { text: (text: string) => void; end: () => void; error: (error: string) => void }) {
@@ -193,7 +202,7 @@ export function VoiceExperience({
   const [memory] = useState<{ id: string; history: ChatTurn[]; response?: VoiceCommandResult | null }>(() => {
     try {
       const saved = JSON.parse(sessionStorage.getItem(memoryKey) || 'null');
-      if (saved?.id && Array.isArray(saved.history)) return saved;
+      if (saved?.id && Array.isArray(saved.history)) {const cleaned=cleanVoiceHistory(saved.history);return {...saved,history:cleaned.history,response:cleaned.discarded?null:saved.response};}
     } catch {}
     return { id: crypto.randomUUID(), history: [] };
   });
@@ -351,7 +360,7 @@ export function VoiceExperience({
       rec.continuous = true;
       rec.interimResults = true;
       detach.current = bindRecognition(rec, {
-        text: words => { if (alive.current && attempt === epoch.current) setText(words); },
+        text: words => { if (alive.current && attempt === epoch.current) setText(cleanVoiceTranscript(words)); },
         error: reason => endRecording(`Microphone: ${reason}`),
         end: () => endRecording('Stopped')
       });
@@ -366,6 +375,7 @@ export function VoiceExperience({
   }
 
   async function submit(command = text.trim()) {
+    command=cleanVoiceTranscript(command);
     if (!command || busy || processingRef.current) return;
     narrator?.stop();
     dictationAutoSend.cancel();
@@ -544,8 +554,8 @@ export function VoiceExperience({
           aria-describedby="voice-input-hint"
           placeholder={inputMode==='voiceos'?'Hold Ctrl + Shift, speak, then release to send automatically.':'Speak or type your command...'}
           value={text}
-          onChange={e => { if (listening || starting) endRecording(); setSentText('');setText(e.target.value);if(inputMode==='voiceos')dictationAutoSend.update(e.target.value); }}
-          onPaste={()=>{if(inputMode==='voiceos'&&!autoSendCancelled.current&&!processingRef.current&&!busy){dictationAutoSend.arm();dictationAutoSend.release();}}}
+          onChange={e => { if (listening || starting) endRecording();const raw=e.target.value,cleaned=cleanVoiceTranscript(raw),words=cleaned===raw.trim()?raw:cleaned;setSentText('');setText(words);if(inputMode==='voiceos')dictationAutoSend.update(words); }}
+          onPaste={e=>{const words=cleanVoiceTranscript(e.clipboardData.getData('text'));if(!words){e.preventDefault();return;}if(inputMode!=='voiceos')return;e.preventDefault();const field=e.currentTarget;const previous=text===sentText?'':text;const start=previous?field.selectionStart:0,end=previous?field.selectionEnd:0;const next=previous.slice(0,start)+words+previous.slice(end);setText(next);setSentText('');if(!autoSendCancelled.current&&!processingRef.current&&!busy){dictationAutoSend.arm();dictationAutoSend.release();dictationAutoSend.update(next);}}}
           onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !pending && !listening && !starting && text.trim()&&text.trim()!==sentText) { e.preventDefault(); void submit(); } }}
         />
         <div className="voice-editor-actions">

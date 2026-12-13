@@ -1,3 +1,4 @@
+import {cleanVoiceTranscript} from '../../../shared/voiceTranscript';
 type ShortcutEvent=Pick<KeyboardEvent,'key'|'ctrlKey'|'shiftKey'|'altKey'|'metaKey'|'repeat'|'isComposing'>;
 export function isVoiceOSShortcut(event:ShortcutEvent){
  return (event.key==='Control'||event.key==='Shift')&&event.ctrlKey&&event.shiftKey&&!event.altKey&&!event.metaKey&&!event.repeat&&!event.isComposing;
@@ -14,7 +15,7 @@ export function createDictationAutoSend(send:(text:string)=>boolean,quietMs=600,
  return {
   arm(){cancel();armed=true;},
   release(){if(!armed||released)return;released=true;expiry=setTimeout(cancel,expiryMs);settle();},
-  update(value:string){if(!armed)return;text=value.trim();settle();},
+  update(value:string){if(!armed)return;text=cleanVoiceTranscript(value);settle();},
   cancel
  };
 }

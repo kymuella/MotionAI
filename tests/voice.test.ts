@@ -2,6 +2,20 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {isVoiceOSShortcut,createDictationAutoSend} from '../src/features/academic-ui/voiceShortcut';
 import {createReplyNarrator} from '../src/features/academic-ui/replyNarration';
+import {cleanVoiceTranscript} from '../shared/voiceTranscript';
+import {cleanVoiceHistory} from '../src/features/academic-ui/VoiceExperience';
+
+test('transcription credits never become commands or stale conversation turns',async t=>{
+ for(const phrase of ['Transcription by CastingWords','Transcripton by castingwords.','Transcribed by Casting Words','“Transcription by CastingWords.”','Transcription by CastingWords. Transcription by CastingWords.'])assert.equal(cleanVoiceTranscript(phrase),'');
+ assert.equal(cleanVoiceTranscript('Transcription by CastingWords. What should I study today?'),'What should I study today?');
+ assert.equal(cleanVoiceTranscript('What should I study today? Transcription by CastingWords.'),'What should I study today');
+ assert.equal(cleanVoiceTranscript('Add a note about CastingWords'),'Add a note about CastingWords');
+ assert.equal(cleanVoiceTranscript('I reviewed transcription by CastingWords for class'),'I reviewed transcription by CastingWords for class');
+ assert.equal(cleanVoiceTranscript('Transcription by CastingWordsology'),'Transcription by CastingWordsology');
+ const cleaned=cleanVoiceHistory([{role:'user',text:'Morning briefing'},{role:'assistant',text:'Study Calculus.'},{role:'user',text:'Transcription by CastingWords'},{role:'assistant',text:'I only received that transcription credit.'}]);assert.equal(cleaned.history.length,2);assert.equal(cleaned.discarded,true);
+ t.mock.timers.enable({apis:['setTimeout']});const sent:string[]=[];const auto=createDictationAutoSend(text=>{sent.push(text);return true;});auto.arm();auto.release();auto.update('Transcription by CastingWords');t.mock.timers.tick(1000);assert.deepEqual(sent,[]);auto.update('What should I study today?');t.mock.timers.tick(600);assert.deepEqual(sent,['What should I study today?']);auto.cancel();
+ const {handleVoiceCommand}=await import('../server/features/accountability/assistant');const result=await handleVoiceCommand({} as import('../shared/services').ApplicationServices,{text:'Transcription by CastingWords',sessionId:'credit-noise-test'});assert.equal(result.mutated,false);assert.equal(result.reply,'');
+});
 
 test('spoken replies follow audio events, replace old speech, stop safely and report playback failures',()=>{
  const queue:SpeechSynthesisUtterance[]=[];const states:boolean[]=[];let cancelled=0,failures=0;
