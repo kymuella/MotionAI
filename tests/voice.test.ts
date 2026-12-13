@@ -1139,3 +1139,21 @@ test('chat dates use the student timezone, handle midnight and DST, and preserve
  assert.equal(chatDayLabel(undefined,'2026-12-13','America/Toronto'),'Earlier messages');
  assert.equal(chatTime(undefined,'America/Toronto'),'Time unavailable');
 });
+
+test('conversation history survives reopening, migrates tab-only history, and keeps original timestamps',async()=>{
+ const {readConversation,writeConversation}=await import('../src/features/academic-ui/conversationMemory');
+ const {chatDayLabel}=await import('../src/features/academic-ui/chatTime');
+ const data=new Map<string,string>(),persistent={getItem:(key:string)=>data.get(key)||null,setItem:(key:string,value:string)=>{data.set(key,value);}};
+ const key='motion-conversation:student:fall-2026',at=Date.parse('2026-12-13T02:00:00Z');
+ const original={id:'original-conversation',history:[{role:'user' as const,text:'Help me study',at},{role:'assistant' as const,text:'Start with Calculus.',at:at+1000}]};
+ const legacy={getItem:(storedKey:string)=>storedKey===key?JSON.stringify(original):null,setItem:()=>{}};
+ const migrated=readConversation(key,persistent,legacy)!;assert.deepEqual(migrated.history,original.history);assert.equal(writeConversation(key,migrated,persistent),true);
+ const reopened=readConversation(key,persistent)!;assert.deepEqual(reopened.history,original.history);assert.equal(reopened.id,original.id);
+ assert.equal(chatDayLabel(reopened.history[0].at,'2026-12-13','America/Toronto'),'Yesterday');
+ assert.equal(chatDayLabel(reopened.history[0].at,'2026-12-14','America/Toronto'),'December 12, 2026');
+ assert.equal(readConversation('motion-conversation:student:winter-2027',persistent),null);
+ data.set(key,'{invalid');assert.deepEqual(readConversation(key,persistent,legacy)?.history,original.history);
+ const pending={status:'needs_confirmation' as const,mode:'local' as const,reply:'Confirm grade?',mutated:false,pendingAction:{tool:'record_grade',title:'Record grade',summary:'Save?',args:{}}};
+ writeConversation(key,{...original,response:pending},persistent);assert.equal(readConversation(key,persistent)?.response,null);
+ const blocked={getItem:()=>null,setItem:()=>{throw Error('Storage full');}};assert.equal(writeConversation(key,original,blocked),false);
+});
