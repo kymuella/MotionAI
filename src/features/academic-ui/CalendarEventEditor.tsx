@@ -56,6 +56,7 @@ export function CalendarEventEditor({s,initial,save,onClose}:{s:StudentContext;i
  return <dialog className="calendar-editor" ref={dialog} aria-labelledby="calendar-editor-title" onCancel={e=>{if(saving)e.preventDefault();else onClose();}}>
   <form onSubmit={e=>{e.preventDefault();void submit();}}>
    <div className="section-heading"><h2 id="calendar-editor-title">{draft.id?'Edit event':'Place an event'}</h2><button type="button" className="text-button" disabled={saving} onClick={onClose} aria-label="Close event editor">×</button></div>
+   {locked&&<p className="notice" role="status">This event is in the past, completed or graded, so its schedule is read-only. You can still update its notes. Current and future events can be moved or resized.</p>}
    <fieldset disabled={locked||saving||!!proposal}>
    {!draft.id&&<label>Event type<select value={draft.kind} onChange={e=>set('kind',e.target.value)}><option value="commitment">Commitment / personal event</option><option value="study">Study session</option></select></label>}
    {!draft.id&&draft.kind==='study'&&<label>Study task<select value="" onChange={e=>{if(e.target.value)setDraft({...eventDraft(s,'study',e.target.value),date:draft.date,time:draft.time,endDate:draft.endDate,endTime:draft.endTime});}}><option value="">New study session</option>{s.sessions.filter(x=>x.mode==='flexible'&&x.status==='planned'&&x.date>=s.today).map(x=><option key={x.id} value={x.id}>{s.courses.find(c=>c.id===x.courseId)?.code} · {x.title} ({x.durationMinutes} min)</option>)}</select></label>}

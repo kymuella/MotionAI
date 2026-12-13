@@ -173,3 +173,5 @@ body{background:#faf9fd}.workspace-shell{min-height:100vh;color:#302d3c}.topbar{
 .ai-agenda-card>header,.ai-conversation-card>header{height:auto;min-height:0;position:static;padding:0;margin:0 0 10px;border:0;background:none;align-items:center;gap:8px;flex-wrap:wrap}
 .voiceos-result-label{display:block;margin:10px 2px 5px;color:#7565d8;font-size:10px;font-weight:700;letter-spacing:.03em}.agent-mode-guidance+.top-assistant-response{margin-top:12px}
 .live-clock{display:block;color:#877c9c;font-size:11px;font-weight:500;line-height:1.5;margin-top:5px;white-space:normal}.calendar-title h1{margin-bottom:0}.calendar-title{min-width:190px}
+
+.calendar-edit-hint{margin:0;padding:9px 12px;font-size:11px;line-height:1.6;color:#756a88;border-bottom:1px solid #eee8f4;background:#faf8ff}.calendar-edit-hint span{color:#92889f}.event-resize-handle.resize-start{top:0;bottom:auto}.event-resize-handle.resize-end{bottom:0}.positioned-event:hover .event-resize-handle::after{opacity:.8}.event-resize-time{position:absolute;inset:9px 2px auto;background:#f8f5ffed;border-radius:3px;padding:2px;color:#51418f;font-size:9px!important;pointer-events:none;z-index:4}

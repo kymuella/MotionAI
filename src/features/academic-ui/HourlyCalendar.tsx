@@ -58,6 +58,8 @@ export function HourlyCalendar({ s, days, onEdit, onPlace, saving=false }: { s: 
   const [expandedDay, setExpandedDay] = useState<string | null>(null);
   const [drop,setDrop]=useState<{day:string;minute:number}|null>(null);
   const [resize,setResize]=useState<{id:string;day:string;kind:EventDraft['kind'];start:number;end:number}|null>(null);
+  const resizeLive=useRef<typeof resize>(null);
+  const suppressClick=useRef(false);
   const grid={gridTemplateColumns:`60px repeat(${days.length},minmax(90px,1fr))`,minWidth:days.length===1?'0':'740px'};
   const slot=(y:number,top:number)=>Math.max(0,Math.min(1425,Math.round((y-top)/64*4)*15));
   const place=(draft:EventDraft,day:string,minute:number,duration:number)=>{
@@ -83,6 +85,7 @@ export function HourlyCalendar({ s, days, onEdit, onPlace, saving=false }: { s: 
 
   return (
     <div className="hourly-calendar">
+      <p className="calendar-edit-hint">Drag an event to move it. Drag its top or bottom edge to shorten or extend it. Click for exact times. Changes save automatically. <span>Past and completed events keep their history.</span></p>
       <div className="hourly-head" style={grid}>
         <div className="timezone-label" title={s.profile.timezone}>{shortTz(s.profile.timezone)}</div>
         {days.map(day => (
@@ -216,13 +219,13 @@ export function HourlyCalendar({ s, days, onEdit, onPlace, saving=false }: { s: 
                     tabIndex={0}
                     role="button"
                     aria-label={`Edit ${x.title} on ${day}`}
-                    onClick={()=>{if(!saving)onEdit(eventDraft(s,kind,x.id));}}
+                    onClick={()=>{if(suppressClick.current){suppressClick.current=false;return;}if(!saving)onEdit(eventDraft(s,kind,x.id));}}
                     onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onEdit(eventDraft(s,kind,x.id));}}}
-                    onDragStart={e=>{if(!editable||!singleDay){e.preventDefault();return;}e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('application/motion-event',JSON.stringify({kind,id:x.id,duration:x.end-x.start,offset:e.clientY-e.currentTarget.getBoundingClientRect().top}));}}
-                    onDragEnd={()=>setDrop(null)}
+                    onDragStart={e=>{if(!editable||!singleDay||resizeLive.current){e.preventDefault();return;}suppressClick.current=true;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('application/motion-event',JSON.stringify({kind,id:x.id,duration:x.end-x.start,offset:e.clientY-e.currentTarget.getBoundingClientRect().top}));}}
+                    onDragEnd={()=>{setDrop(null);setTimeout(()=>{suppressClick.current=false;},0);}}
                     style={{
-                      top: (x.start / 60) * 64 + 1,
-                      height: resize?.id===x.id&&resize.day===day?Math.max(14,(resize.end-x.start)/60*64-2):heightPx,
+                      top: ((resize?.id===x.id&&resize.day===day?resize.start:x.start) / 60) * 64 + 1,
+                      height: resize?.id===x.id&&resize.day===day?Math.max(14,(resize.end-resize.start)/60*64-2):heightPx,
                       left: `calc(${(x.lane / x.lanes) * 100}% + 2px)`,
                       width: `calc(${100 / x.lanes}% - 4px)`,
                       backgroundColor: theme.bg,
@@ -230,14 +233,16 @@ export function HourlyCalendar({ s, days, onEdit, onPlace, saving=false }: { s: 
                       ...(isAssessment ? { borderColor: `${theme.accent}55`, borderLeftColor: theme.accent } : {}),
                       color: theme.ink
                     }}
-                    title={tooltip}
+                    title={`${tooltip} · ${editable&&singleDay?'Drag to move · Drag either edge to resize · Click to edit':'Click for details and notes'}`}
                   >
-                    {editable&&singleDay&&<span className="event-resize-handle" role="separator" aria-label={`Resize ${x.title}`} title="Drag to change end time"
+                    {editable&&singleDay&&(['start','end'] as const).map(edge=><span key={edge} className={`event-resize-handle resize-${edge}`} role="separator" aria-orientation="horizontal" aria-label={`Resize ${edge} of ${x.title}`} title={`Drag to change ${edge} time`}
                       onClick={e=>e.stopPropagation()}
-                      onPointerDown={e=>{e.preventDefault();e.stopPropagation();e.currentTarget.setPointerCapture(e.pointerId);setResize({id:x.id,day,kind,start:x.start,end:x.end});}}
-                      onPointerMove={e=>{if(!e.currentTarget.hasPointerCapture(e.pointerId))return;const track=e.currentTarget.closest('.hour-track');if(!track)return;const end=Math.max(x.start+15,Math.min(1440,slot(e.clientY,track.getBoundingClientRect().top)));setResize({id:x.id,day,kind,start:x.start,end});}}
-                      onPointerCancel={()=>setResize(null)}
-                      onPointerUp={e=>{e.stopPropagation();if(!e.currentTarget.hasPointerCapture(e.pointerId))return;e.currentTarget.releasePointerCapture(e.pointerId);if(resize&&resize.end!==x.end)place(eventDraft(s,kind,x.id),day,x.start,resize.end-x.start);setResize(null);}}/>}
+                      onDragStart={e=>e.preventDefault()}
+                      onPointerDown={e=>{e.preventDefault();e.stopPropagation();e.currentTarget.setPointerCapture(e.pointerId);resizeLive.current={id:x.id,day,kind,start:x.start,end:x.end};setResize(resizeLive.current);}}
+                      onPointerMove={e=>{if(!e.currentTarget.hasPointerCapture(e.pointerId))return;const track=e.currentTarget.closest('.hour-track');if(!track)return;const minute=slot(e.clientY,track.getBoundingClientRect().top);resizeLive.current={id:x.id,day,kind,start:edge==='start'?Math.min(x.end-15,minute):x.start,end:edge==='end'?Math.max(x.start+15,Math.min(1440,minute)):x.end};setResize(resizeLive.current);}}
+                      onPointerCancel={()=>{resizeLive.current=null;setResize(null);}}
+                      onPointerUp={e=>{e.stopPropagation();if(!e.currentTarget.hasPointerCapture(e.pointerId))return;e.currentTarget.releasePointerCapture(e.pointerId);const current=resizeLive.current;resizeLive.current=null;setResize(null);if(current&&(current.start!==x.start||current.end!==x.end)){suppressClick.current=true;place(eventDraft(s,kind,x.id),day,current.start,current.end-current.start);setTimeout(()=>{suppressClick.current=false;},0);}}}/>)}
+                    {resize?.id===x.id&&resize.day===day&&<span className="event-resize-time">{fmtMin(resize.start)}–{fmtMin(resize.end)}</span>}
                     {tier === 'micro' && (
                       <strong className="ev-line">{isFixed ? `🔒 ${primaryLabel}` : primaryLabel}</strong>
                     )}
