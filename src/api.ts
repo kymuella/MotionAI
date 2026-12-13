@@ -42,6 +42,12 @@ export async function sendVoiceCommand(input: { text: string; sessionId?: string
   if (!response.ok) throw new Error(result.error?.message || response.statusText);
   return result.data;
 }
+export async function getVoiceActivity(semesterId:string,after?:string,signal?:AbortSignal):Promise<{cursor:string|null;events:Array<{id:string;response:VoiceCommandResult}>}>{
+ const query=new URLSearchParams({semesterId,...(after?{after}:{})});
+ const response=await fetch(`/api/voice/activity?${query}`,{signal});
+ if(!response.ok)throw new Error('VoiceOS activity is temporarily unavailable.');
+ return response.json();
+}
 // Typed service object shared by frontend and voice adapter. Implementations stay server-side.
 export const services: ApplicationServices = {
   saveEventNotes:input=>callService('saveEventNotes',input),

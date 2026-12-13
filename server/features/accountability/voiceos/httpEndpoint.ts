@@ -3,10 +3,21 @@ import {randomUUID,timingSafeEqual} from 'node:crypto';
 import {StreamableHTTPServerTransport} from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import {isInitializeRequest} from '@modelcontextprotocol/sdk/types.js';
 import {createMcpServer} from './mcp';
+import {presentVoiceOSTool,type AssistantResponse} from '../assistant';
 
 // Deployed app and local bridge use the same transport and single API writer.
 export function mountMcpEndpoint(app:Express){
  const sessions=new Map<string,{transport:StreamableHTTPServerTransport;touched:number}>();
+ // Bounded, temporary presentation cache. All academic writes still use Store.
+ const activity:Array<{id:string;semesterId:string;at:number;response:AssistantResponse}>=[];
+ app.get('/api/voice/activity',(req,res)=>{
+  const semesterId=req.query.semesterId,after=req.query.after;
+  if(typeof semesterId!=='string'||!semesterId||semesterId.length>200||(after!==undefined&&(typeof after!=='string'||after.length>200))){res.status(400).json({error:'Choose a valid semester and activity cursor.'});return;}
+  const current=activity.filter(e=>e.semesterId===semesterId&&Date.now()-e.at<30*60_000);
+  const index=typeof after==='string'?current.findIndex(e=>e.id===after):-1;
+  // Initial reads establish a baseline instead of replaying prior tool results.
+  res.json({cursor:current.at(-1)?.id||null,events:after==='empty'?current:index>=0?current.slice(index+1):[]});
+ });
  app.all('/mcp',async(req,res)=>{
   try{
    const token=process.env.MOTION_MCP_TOKEN;
@@ -21,7 +32,12 @@ export function mountMcpEndpoint(app:Express){
     if(req.method!=='POST'||!isInitializeRequest(req.body)){res.status(400).json({error:'Initialize a new MCP session first.'});return;}
     for(const [key,value] of sessions)if(Date.now()-value.touched>30*60_000){sessions.delete(key);void value.transport.close();}
     if(sessions.size>=40){res.status(503).json({error:'Too many MCP sessions. Retry later.'});return;}
-    const server=createMcpServer();
+    const server=createMcpServer(undefined,async(tool,data,services)=>{
+     if(['get_workspace','read_pending_syllabus','stage_syllabus_review'].includes(tool.name))return;
+     const ctx=await services.getStudentContext({});
+     activity.push({id:randomUUID(),semesterId:ctx.semester.id,at:Date.now(),response:presentVoiceOSTool(ctx,tool.name,tool.title,data)});
+     if(activity.length>100)activity.splice(0,activity.length-100);
+    });
     const transport=new StreamableHTTPServerTransport({sessionIdGenerator:()=>randomUUID(),onsessioninitialized:key=>{sessions.set(key,entry!);}});
     entry={transport,touched:Date.now()};await server.connect(transport);
     const previousClose=transport.onclose;

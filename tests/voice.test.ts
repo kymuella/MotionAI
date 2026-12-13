@@ -167,6 +167,8 @@ test('Dictation agenda cards, contextual notes and coaching use shared data with
  try{
   const agenda=await handleVoiceCommand(services,{text:'Show my schedule this week',sessionId});assert.equal(agenda.card?.kind,'agenda');if(agenda.card?.kind==='agenda'){assert.ok(agenda.card.events.some(e=>e.course==='Calculus II'&&e.color==='#7a6cf0'));assert.ok(agenda.card.flexible.length>0);assert.ok(agenda.card.flexible.every(e=>e.time==='Flexible'));}
   const next=await handleVoiceCommand(services,{text:'What next?',sessionId});assert.equal(next.card?.kind,'briefing');
+  const tomorrow=await handleVoiceCommand(services,{text:'What about tomorrow?',sessionId});assert.equal(tomorrow.card?.kind,'agenda');if(tomorrow.card?.kind==='agenda')assert.equal(tomorrow.card.dateLabel,'2026-10-20');
+  const course=await handleVoiceCommand(services,{text:'What about physics?',sessionId});assert.match(course.reply,/Mechanics.*confidence/);assert.equal(course.mutated,false);
   const why=await handleVoiceCommand(services,{text:'Why?',sessionId});assert.match(why.reply,/available time|deadlines/);assert.equal(why.mutated,false);
   const stress=await handleVoiceCommand(services,{text:"I'm overwhelmed",sessionId});assert.match(stress.reply,/one thing at a time/);assert.equal(stress.mutated,false);
   const note=await handleVoiceCommand(services,{text:'Add a note to Research seminar: Bring physics notes',sessionId});assert.equal(note.pendingAction?.tool,'save_event_notes');await handleVoiceCommand(services,{confirm:{tool:note.pendingAction!.tool,args:note.pendingAction!.args},sessionId});

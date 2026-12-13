@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { sendVoiceCommand, type VoiceAssistantCard, type VoiceCommandResult } from '../../api';
+import { getVoiceActivity,sendVoiceCommand, type VoiceAssistantCard, type VoiceCommandResult } from '../../api';
 import { CompanionDock, type CompanionState } from './Companion';
 import type { SessionRequest } from './StudySession';
 import type { ApplicationServices } from '../../../shared/services';
@@ -21,7 +21,7 @@ export interface Recognition {
   abort(): void;
 }
 type SpeechWindow = Window & { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition };
-interface ChatTurn { role: 'user' | 'assistant'; text: string; card?: VoiceAssistantCard }
+interface ChatTurn { role: 'user' | 'assistant'; text: string; card?: VoiceAssistantCard; source?:'voiceos' }
 export function cleanVoiceHistory(turns:ChatTurn[]){
  const history:ChatTurn[]=[];let discarded=false;
  for(const turn of turns){
@@ -458,6 +458,25 @@ export function VoiceExperience({
     try { sessionStorage.setItem(memoryKey, JSON.stringify({ id: conversationId.current, history, response })); } catch {}
   }, [history, response, memoryKey]);
 
+  useEffect(()=>{
+    let cursor:string|undefined,disposed=false,fetching=false;const controller=new AbortController();
+    async function poll(){
+      if(disposed||fetching)return;fetching=true;
+      try{
+        const activity=await getVoiceActivity(context.semester.id,cursor,controller.signal);
+        if(disposed)return;cursor=activity.cursor||'empty';
+        if(!activity.events.length)return;
+        setHistory(previous=>[...previous,...activity.events.map(({response:r})=>({role:'assistant' as const,text:r.reply,source:'voiceos' as const,...(r.card?{card:r.card}:{})}))].slice(-40));
+        const latest=activity.events.at(-1)!.response;
+        if(!processingRef.current)setResponse(previous=>previous?.status==='needs_confirmation'?previous:latest);
+        setEditorOpen(true);
+        // VoiceOS is already narrating. Never replay these results with browser speech.
+      }catch{/* Native VoiceOS and academic polling continue independently. */}finally{fetching=false;}
+    }
+    void poll();const timer=setInterval(()=>void poll(),2000);
+    return()=>{disposed=true;controller.abort();clearInterval(timer);};
+  },[context.semester.id]);
+
   function received(result: VoiceCommandResult,details=false) {
     setSpeechError('');
     if(spokenReplies&&!agentMode&&selectedVoice)narrator?.speak(details?result.reply:spokenSummary(result),selectedVoice,speechRate);
@@ -572,6 +591,7 @@ export function VoiceExperience({
           <small id="voice-input-hint" role="status">{processing?'Sending your command…':shortcutHeld?'Shortcut held · VoiceOS text arrives after release.':listening?'Listening · words appear as you speak.':sentText===text.trim()&&sentText?'Sent · hold Ctrl + Shift for a new command.':inputMode==='voiceos'?'VoiceOS inserts text after release · auto-send · Esc cancels.':'Browser speech recognition · review and send.'}</small>
           <button disabled={pending || listening || starting || !text.trim()||text.trim()===sentText} onClick={() => void submit()}>Send</button>
         </div>
+        </>}
         <section className="top-assistant-response" aria-label="Assistant response" aria-busy={processing}>
           {reminder && (
             <div className="ai-reminder-card" style={{ borderLeftColor: reminder.color }}>
@@ -612,6 +632,7 @@ export function VoiceExperience({
             ) : history.length > 0 ? (
               history.slice(-8).map((turn, i) => (
                 <div key={i} className={`chat-turn ${turn.role}`}>
+                  {turn.source==='voiceos'&&<small className="voiceos-result-label">VoiceOS · planner result</small>}
                   {turn.card ? (
                     <StructuredCard card={turn.card} />
                   ) : (
@@ -667,7 +688,6 @@ export function VoiceExperience({
           </div>
 
         </section>
-        </>}
         {agentMode&&<div className="ai-conversation-card"><header>✦ Chat with Mr. Motion through VoiceOS</header><p className="agent-mode-guidance">Hold Ctrl + Alt, ask a question, then keep the conversation going with follow-ups. VoiceOS can read your current planner and make changes across your calendar, courses, notes, documents and semesters. It handles its own transcript, spoken replies and confirmations.</p><small>{context.semester.label} · {context.courses.length} courses · {context.sessions.filter(s=>s.date===context.today&&s.status==='planned').length} study tasks today. Changes appear on this calendar automatically.</small></div>}
       </section>
 

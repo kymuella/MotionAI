@@ -371,6 +371,16 @@ function buildProposalCard(schedule?: ScheduleSummary): AssistantCard | undefine
   };
 }
 
+// Render completed VoiceOS tool results in the website's existing conversation.
+// This is result data, not access to VoiceOS's private chat/transcript.
+export function presentVoiceOSTool(ctx:StudentContext,name:string,title:string,data:Record<string,unknown>):AssistantResponse{
+ const schedule=data.schedule as ScheduleSummary|undefined;
+ const card=buildProposalCard(schedule)||buildReadCard(ctx,name,data);
+ const formatted=formatReadReply(name,data);
+ const reply=typeof data.message==='string'?data.message:formatted==='Done.'?`${title} completed in MotionAI.`:formatted;
+ return {status:'done',mode:'local',tool:name,reply:reply.slice(0,8000),mutated:false,...(schedule?{schedule}:{}),...(card?{card}:{})};
+}
+
 // ---------- Natural-language parsing helpers ----------
 function findMentionedCourse(ctx: StudentContext, text: string): string | undefined {
   const lower = text.toLowerCase();
@@ -838,6 +848,14 @@ function routeLocally(ctx: StudentContext, raw: string, session: SessionState):
   if(/\b(?:don't|do not)\s+(?:add|append|write|save|update|replace|upload)\b/i.test(text))return {conversational:'Understood. I have not changed anything.'};
   if(mentioned.length===1)session.lastCourseId=mentioned[0].id;
   const topic=mentioned.length===1?mentioned[0]:ctx.courses.find(c=>c.id===session.lastCourseId);
+  if(/^(?:and|what about|how about)\s+(?:today|tomorrow|(?:this |next )?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday))[?.!\s]*$/i.test(text)){
+   const date=resolveDate(ctx,text.replace(/^(?:and|what about|how about)\s+/i,'').replace(/[?.!]$/,''));return {name:'get_schedule',args:{start:date,end:date}};
+  }
+  if(topic&&/^(?:and|what about|how about|tell me more about)\s+/i.test(text)){
+   const next=ctx.assessments.filter(a=>a.courseId===topic.id&&a.gradePercent===null&&a.dueDate>=ctx.today).sort((a,b)=>a.dueDate.localeCompare(b.dueDate))[0];
+   const goal=ctx.goals.find(g=>g.courseId===topic.id);
+   return {conversational:`For ${topic.name}, your current grade is ${topic.currentGrade}% against a ${topic.targetGrade}% target, and confidence is ${topic.confidence}/5.${goal?` Your weekly study goal is ${goal.weeklyMinutes} minutes.`:''}${next?` Next up is ${next.title}, due ${next.dueDate}.`:''} Would you like to review its study sessions or change the goal?`};
+  }
   const preference=lower.match(/(?:prefer|preference|study best|switch.*study).*\b(morning|afternoon|evening)\b/);
   if(preference)return {name:'update_profile',args:{studyPreference:preference[1]}};
   const length=lower.match(/(?:preferred|prefer|make).*?(?:sessions?|blocks?).*?(\d+)\s*(?:minutes?|mins?)/)||lower.match(/(?:prefer|preferred).*?(\d+)\s*(?:minutes?|mins?).*?(?:sessions?|blocks?)/);
@@ -858,7 +876,7 @@ function routeLocally(ctx: StudentContext, raw: string, session: SessionState):
    const briefing=buildMorningBriefing(ctx,ctx.today),priority=topic?briefing.priorities.find(p=>p.course===topic.name):briefing.priorities[0];
    return {conversational:priority?`${priority.course}: ${priority.reason} Your plan also uses your available time and fixed commitments. Would you like to see today's schedule or adjust the plan?`:'Your planner considers deadlines, grades, difficulty and availability. Which course would you like to discuss?'};
   }
-  if(/^(?:what(?:'s| is)? next|what should i (?:do|focus on)(?: next)?|where (?:do|should) i start)[?.!\s]*$/i.test(text))return {name:'get_daily_briefing',args:{}};
+  if(/^(?:what(?:'s| is)? next|what should i (?:do|focus on)(?: next)?|where (?:do|should) i start|what do you recommend)[?.!\s]*$/i.test(text))return {name:'get_daily_briefing',args:{}};
   if(/\b(?:i(?:'m| am) (?:overwhelmed|stressed|tired)|too much (?:work|to do))\b/i.test(lower)){const plan=buildMorningBriefing(ctx,ctx.today),next=plan.priorities[0];return {conversational:`Let's take one thing at a time. ${next?`Your current priority is ${next.course}: ${next.reason}`:'We can start by looking at your next deadline.'} Would you like to review today's plan, or change your availability so the engine can propose a lighter schedule? Nothing has changed yet.`};}
 
   // ---- ACTION-FIRST: Explicit negation, cancellation, deletion & editing BEFORE any creation rules ----

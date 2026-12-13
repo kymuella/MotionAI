@@ -16,6 +16,9 @@ test('real stdio and Streamable HTTP MCP transports mutate the real engine throu
   let up=false;for(let i=0;i<60;i++){try{up=(await fetch(`${base}/api/health`)).ok;if(up)break;}catch{}await new Promise(r=>setTimeout(r,150));}assert.ok(up,apiErrors);
   const context=()=>fetch(`${base}/api/services/getStudentContext`,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(r=>r.json()).then(r=>r.data);
   const before=await context();
+  const activityURL=`${base}/api/voice/activity?semesterId=${before.semester.id}`;
+  const initialActivity=await(await fetch(activityURL)).json();assert.deepEqual(initialActivity.events,[]);
+  assert.equal((await fetch(base+'/api/voice/activity')).status,400);
   const client=new Client({name:'motion-real-transport-test',version:'1'});clients.push(client);
   await client.connect(new StdioClientTransport({command:process.execPath,args:['--import','tsx',resolve('server/features/accountability/voiceos/server.ts')],env:{...process.env,MOTION_API_URL:base} as Record<string,string>,stderr:'pipe'}));
   const hosted=new Client({name:'motion-hosted-endpoint-test',version:'1'});clients.push(hosted);
@@ -52,7 +55,14 @@ test('real stdio and Streamable HTTP MCP transports mutate the real engine throu
   const staged=await bridge('status',{draftId:pending.draftId,semesterId:before.semester.id});assert.equal(staged.result.draft.courseCode,'BIO101');
   assert.deepEqual(await context(),before,'PDF preparation and VoiceOS interpretation never save academic records before user confirmation');
   const grade=await call('record_grade',{course:'calc',assessment:'midterm',gradePercent:55},hosted);assert.equal((await context()).assessments.find((a:{id:string})=>a.id==='midterm-calculus').gradePercent,55);
-  assert.equal(grade.schedule.needsApproval,true);assert.deepEqual((await context()).sessions,before.sessions,'major preview leaves calendar unchanged');await call('approve_schedule_change',{proposalId:grade.schedule.proposalId});assert.ok((await context()).sessions.length>12);
+  assert.equal(grade.schedule.needsApproval,true);assert.deepEqual((await context()).sessions,before.sessions,'major preview leaves calendar unchanged');
+  const activity=await(await fetch(activityURL+'&after='+encodeURIComponent(initialActivity.cursor||'empty'))).json();
+  const gradeEvent=activity.events.find((e:{response:{tool:string}})=>e.response.tool==='record_grade');assert.ok(gradeEvent);assert.equal(gradeEvent.response.schedule.needsApproval,true);assert.equal(gradeEvent.response.card.kind,'proposal');
+  assert.ok(!JSON.stringify(activity).includes('transport-test-only-token'));
+  const revision=(await context()).revision;assert.deepEqual((await(await fetch(activityURL+'&after='+activity.cursor)).json()).events,[]);assert.equal((await context()).revision,revision,'activity reads never invalidate proposals or write student data');
+  assert.deepEqual((await(await fetch(base+'/api/voice/activity?semesterId=other&after=empty')).json()).events,[],'tool results stay scoped to their semester');
+  await call('approve_schedule_change',{proposalId:grade.schedule.proposalId},hosted);assert.ok((await context()).sessions.length>12);
+  const approvedActivity=await(await fetch(activityURL+'&after='+activity.cursor)).json();assert.equal(approvedActivity.events.at(-1).response.schedule.status,'applied');
   const calendar=await call('get_schedule',{start:before.profile.semesterStart,end:before.profile.semesterEnd});assert.equal(calendar.sessions.length,(await context()).sessions.length,'calendar reads the applied real schedule');
   const confidence=await call('update_confidence',{course:'physics',confidence:2});assert.equal((await context()).courses.find((c:{id:string})=>c.id==='physics').confidence,2);assert.ok(confidence.schedule.proposalId);
   await call('set_availability',{days:'Wednesday',action:'clear'});assert.equal((await context()).availability.some((a:{weekday:number})=>a.weekday===3),false);
