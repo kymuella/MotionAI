@@ -16,6 +16,16 @@ export interface ApplicationServices {
   getAcademicProgress(input: Record<string, never>): Promise<AcademicProgress>;
 }
 export type ServiceName = keyof ApplicationServices;
+export interface CalendarEventEdit {
+  kind:'study'|'commitment'|'assessment'; id?:string; title?:string; courseId?:string;
+  start:import('./types').Timestamp; end:import('./types').Timestamp;
+  expectedRevision:number; confirmed?:boolean;
+}
+export interface CalendarEventEditResult {
+  event:import('./types').StudySession|import('./types').Commitment|Assessment;
+  proposal?:ScheduleChangeProposal;
+}
+export interface ApplicationServices { editCalendarEvent(input:CalendarEventEdit):Promise<CalendarEventEditResult>; }
 export type ServiceInput<K extends ServiceName> = Parameters<ApplicationServices[K]>[0];
 export type ServiceOutput<K extends ServiceName> = Awaited<ReturnType<ApplicationServices[K]>>;
 

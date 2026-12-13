@@ -6,6 +6,42 @@ import { join } from 'node:path';
 import { openStore } from '../server/core/store';
 import { createServices } from '../server/core/services';
 import { schemas } from '../server/core/validation';
+import {localEventTime,calendarTimestamp} from '../shared/calendarTime';
+
+test('calendar placement previews exact edits, validates conflicts, protects history and persists after approval',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'motion-calendar-'));
+ try{
+  const path=join(dir,'db.json'),store=await openStore(path),services=createServices(store),before=store.read();
+  const edit=(extra:Partial<Parameters<typeof services.editCalendarEvent>[0]>={})=>services.editCalendarEvent({kind:'study',id:'today-calculus',start:'2026-10-19T18:00:00-04:00',end:'2026-10-19T19:00:00-04:00',expectedRevision:store.read().revision,...extra});
+  const result=await edit();assert.equal(result.proposal?.severity,'major');
+  assert.deepEqual(store.read().sessions,before.sessions,'preview does not silently move a session');
+  await assert.rejects(services.applyScheduleChanges({proposalId:result.proposal!.id,approved:false}),/Approve/);
+  await services.applyScheduleChanges({proposalId:result.proposal!.id,approved:true});
+  const moved=store.read().sessions.find(x=>x.id==='today-calculus')!;assert.equal(moved.durationMinutes,60);assert.equal(moved.mode==='timed'&&moved.start,'2026-10-19T18:00:00-04:00');
+  const snapshot=store.read();
+  await assert.rejects(edit({start:'2026-10-19T15:00:00-04:00',end:'2026-10-19T16:00:00-04:00'}),/overlap|availability/);
+  assert.deepEqual(store.read(),snapshot,'invalid edits roll back atomically');
+  await assert.rejects(edit({start:'2026-10-19T09:00:00-04:00',end:'2026-10-19T10:00:00-04:00'}),/availability/);
+  await assert.rejects(edit({id:'past-calculus'}),/Completed and past/);
+  await assert.rejects(edit({expectedRevision:0}),/Calendar changed/);
+  const flexible=await edit({id:'future-calculus',start:'2026-10-20T14:00:00-04:00',end:'2026-10-20T15:00:00-04:00'});
+  await services.applyScheduleChanges({proposalId:flexible.proposal!.id,approved:true});
+  assert.equal(store.read().sessions.filter(x=>x.id==='future-calculus').length,1);
+  assert.equal(store.read().sessions.find(x=>x.id==='future-calculus')!.mode,'timed');
+  await assert.rejects(edit({kind:'commitment',id:'work'}),/Confirm/);
+  await edit({kind:'commitment',id:'work',title:'Updated shift',start:'2026-10-21T18:00:00-04:00',end:'2026-10-21T20:00:00-04:00',confirmed:true});
+  assert.equal(store.read().commitments.find(x=>x.id==='work')!.title,'Updated shift');
+  await edit({kind:'assessment',id:'midterm-calculus',start:'2026-10-23T11:00:00-04:00',end:'2026-10-23T13:00:00-04:00',confirmed:true});
+  assert.equal(store.read().assessments.find(x=>x.id==='midterm-calculus')!.start,'2026-10-23T11:00:00-04:00');
+  assert.deepEqual(store.read().logs,before.logs);assert.deepEqual(store.read().sessions.filter(x=>x.status==='completed'),before.sessions.filter(x=>x.status==='completed'));
+  assert.deepEqual((await openStore(path)).read().sessions,store.read().sessions);
+  assert.equal(localEventTime('2026-10-19','14:00','America/Toronto'),'2026-10-19T18:00:00.000Z');
+  assert.equal(localEventTime('2026-11-02','14:00','America/Toronto'),'2026-11-02T19:00:00.000Z');
+  assert.equal(calendarTimestamp('2026-10-19T22:00:00.000Z','America/Toronto'),'2026-10-19T18:00:00-04:00');
+  const {buildMorningBriefing}=await import('../server/features/accountability/services');assert.equal(buildMorningBriefing(snapshot,snapshot.today).todaySessions.find(s=>s.id==='today-calculus')!.time,'18:00');
+  assert.throws(()=>localEventTime('2026-03-08','02:30','America/Toronto'),/daylight-saving/);
+ }finally{await rm(dir,{recursive:true,force:true});}
+});
 
 test('check-in persists, approval protects history, and stale proposals cannot apply', async () => {
   const directory=await mkdtemp(join(tmpdir(),'motion-test-'));
@@ -38,8 +74,8 @@ test('all fourteen contracts are wired and callable; inputs reject invalid value
   const directory=await mkdtemp(join(tmpdir(),'motion-contract-'));
   try {
     const services=createServices(await openStore(join(directory,'db.json')));
-    assert.equal(Object.keys(services).length,23);
-    assert.equal(Object.keys(schemas).length,23);
+    assert.equal(Object.keys(services).length,24);
+    assert.equal(Object.keys(schemas).length,24);
     const context=await services.getStudentContext({});
     assert.equal(context.courses.length,4);
     assert.equal((await services.getSchedule({start:context.today,end:context.today})).sessions.length,4);
@@ -84,6 +120,7 @@ test('legacy migration, semester isolation and file edits preserve existing reco
 
 test('hourly layout uses local time, separates flexible tasks and lays out overlaps',async()=>{
  const {timedBlocks}=await import('../src/features/academic-ui/calendarLayout');const {createSeed}=await import('../server/core/seed');const s=createSeed();
+ const {wallClock}=await import('../src/features/academic-ui/calendarLayout');assert.equal(wallClock('2026-10-19T22:00:00.000Z',s.profile.timezone),'18:00');
  const blocks=timedBlocks(s,'2026-10-19');assert.equal(blocks.length,4);assert.equal(blocks[0].start,14*60);assert.equal(blocks[0].end,14*60+45);
  assert.equal(timedBlocks(s,'2026-10-20').some(b=>b.kind==='Study'),false);
  s.commitments.push({id:'overlap',title:'Meeting',start:'2026-10-19T18:15:00Z',end:'2026-10-19T19:00:00Z'});

@@ -71,3 +71,7 @@ The integration branch combines engine 9453741 and VoiceOS 54472af. Real allocat
 ## Synchronization handoff ? November 28, 2026
 
 Latest main frontend plus remote feature/engine eb50ca2 are integrated with existing C/AI coaching work. Original services remain. Added the 15-tool VoiceOS syllabus preview bridge and Windows process launcher; no separate OpenAI key is required for the normal upload route. Build, all 25 tests, academic adaptation smoke and real-PDF/provider-stub confirmation-to-calendar smoke passed. Remaining: actual desktop Agent Mode connection/spoken mutations, live VoiceOS syllabus interpretation and visual form/calendar verification. Computer-use verification stopped at an access barrier; never substitute protocol passing for live verification. The user explicitly requested a push and full AI-agent handoff at this point. Continue from INTEGRATION_HANDOFF.md, which contains exact steps and limitations.
+
+- Cursor calendar edits: Daily/Weekly drag, resize, empty-slot placement and event form; Month event editor; shared revision-checked service using the existing engine and approval path.
+- VoiceOS calendar editing: additive edit_calendar_event tool; exact proposals, confirmation, stale protection and browser dictation study phrases. Reconnect to refresh tool discovery.
+- Narration: saved device voice/speed choices, speech-friendly text, and separate Ctrl+Alt Agent Mode hint/key feedback. No paid speech provider added.

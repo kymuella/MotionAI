@@ -210,6 +210,101 @@
       }
     },
     {
+      "name": "edit_calendar_event",
+      "title": "Place or edit calendar event",
+      "description": "Place a study session or commitment, move an existing calendar event, or extend/shorten its duration to the exact time requested. Read get_schedule/planner_overview first for IDs; never guess between matching events. Use kind study, commitment or assessment. Existing assessments require their ID. Study edits return an exact pending proposal: ask the student to approve it with approve_schedule_change; do NOT call replan_schedule, which would replace their chosen placement. For commitments and assessments first call with confirmed false to read back the exact change, then confirmed true with the returned expectedRevision only after the student confirms. Conflicting study placements are rejected by the real engine. Times use the profile timezone and dates use the planner date.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "study",
+              "commitment",
+              "assessment"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 150
+          },
+          "course": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Course name, code or nickname as the student said it, e.g. \"calc\", \"Calculus II\", \"MATH 201\", \"physics\"."
+          },
+          "date": {
+            "type": "string",
+            "description": "Target date: today, tomorrow, weekday or YYYY-MM-DD"
+          },
+          "startTime": {
+            "type": "string",
+            "description": "Target local start time, e.g. 3 pm"
+          },
+          "endTime": {
+            "type": "string"
+          },
+          "durationMinutes": {
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 1440
+          },
+          "endDate": {
+            "type": "string"
+          },
+          "confirmed": {
+            "type": "boolean"
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "kind",
+          "date",
+          "startTime"
+        ],
+        "additionalProperties": false
+      },
+      "confirmation": {
+        "schemaVersion": 1,
+        "root": {
+          "type": "card",
+          "title": "Place or edit calendar event",
+          "children": [
+            {
+              "type": "text",
+              "text": "Save the academic update you described. Major schedule changes still require approval."
+            }
+          ],
+          "footer": [
+            {
+              "type": "actions",
+              "items": [
+                {
+                  "label": "Cancel",
+                  "role": "cancel"
+                },
+                {
+                  "label": "Confirm",
+                  "role": "confirm",
+                  "color": "accent"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
       "name": "update_confidence",
       "title": "Update subject confidence",
       "description": "Use when the student says they are struggling with a subject, finding it difficult, feeling lost or more confident. Update confidence without claiming they studied or missed a session. Resolve their existing course. Struggling defaults to 2/5; explicit ratings override it. Reuse the check-in proposal, never request a second preview.",

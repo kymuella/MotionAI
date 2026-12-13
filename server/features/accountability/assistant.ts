@@ -1327,6 +1327,28 @@ async function executeVoiceCommand(services: ApplicationServices, input: VoiceCo
 
   recordTurn(session, 'user', input.text);
 
+  // Exact study placements reuse the calendar service and its approval path.
+  // Other commitment and conversational updates keep their existing handlers below.
+  if(/\b(move|reschedule|extend|shorten|place|schedule|add)\b/i.test(input.text)&&/\b(study|session)\b/i.test(input.text)&&!/\bstudy plan\b/i.test(input.text)){
+    const course=resolveCourse(ctx,input.text);
+    const adding=/\b(add|place|schedule)\b/i.test(input.text)&&! /\b(move|reschedule|extend|shorten)\b/i.test(input.text);
+    const dayWords='today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday|\\d{4}-\\d{2}-\\d{2}';
+    const targetWord=input.text.match(new RegExp(`\\b(?:to|on)\\s+(${dayWords})\\b`,'i'))?.[1]||input.text.match(new RegExp(`\\b(${dayWords})\\b`,'i'))?.[1];
+    const sourceWord=input.text.match(new RegExp(`\\b(?:from|on)\\s+(${dayWords})\\b`,'i'))?.[1];
+    const candidates=ctx.sessions.filter(s=>s.courseId===course.id&&s.status==='planned'&&s.date===resolveDate(ctx,sourceWord||'today'));
+    if(!adding&&candidates.length!==1){const reply=`Which ${course.name} session should I edit? ${candidates.map(s=>`${s.title} on ${s.date}${s.mode==='timed'?` at ${new Intl.DateTimeFormat('en-GB',{timeZone:ctx.profile.timezone,hour:'2-digit',minute:'2-digit'}).format(new Date(s.start))}`:' (flexible)'}`).join('; ')||'There is no planned session on that day.'}`;return {status:'done',mode:'local',reply,mutated:false};}
+    const existing=adding?undefined:candidates[0];
+    const duration=input.text.match(/\b(?:for|to|by)\s+(\d+)\s*(minutes?|mins?|hours?|hrs?)\b/i);
+    let durationMinutes=duration?Number(duration[1])*(/^h/i.test(duration[2])?60:1):existing?.durationMinutes||45;
+    if(duration&&/\bby\s+\d+/i.test(duration[0]))durationMinutes=(existing?.durationMinutes||0)+(/shorten/i.test(input.text)?-1:1)*durationMinutes;
+    const time=input.text.match(/\b(?:at|to)\s+(\d{1,2}(?::\d{2})?\s*(?:am|pm))\b/i)?.[1]||input.text.match(/\b(?:at|to)\s+(\d{1,2}:\d{2})\b/i)?.[1];
+    const startTime=time?parseTime(time):existing?.mode==='timed'?new Intl.DateTimeFormat('en-GB',{timeZone:ctx.profile.timezone,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(existing.start)):undefined;
+    if(!startTime)return {status:'done',mode:'local',reply:'What time should that study session start?',mutated:false};
+    const args={kind:'study',...(existing?{id:existing.id}:{}),course:course.name,title:existing?.title||'Study session',date:resolveDate(ctx,targetWord||existing?.date||'today'),startTime,durationMinutes,expectedRevision:ctx.revision};
+    const summary=`Place ${course.name}: ${args.date} at ${startTime} for ${durationMinutes} minutes? The engine will check availability and conflicts.`;
+    return {status:'needs_confirmation',mode:'local',reply:summary,tool:'edit_calendar_event',mutated:false,pendingAction:{tool:'edit_calendar_event',title:'Edit study session',summary,args}};
+  }
+
   // 1. Try configured LLM with full conversation history first (if API key is set).
   let picked: LlmPick | null = null;
   try {

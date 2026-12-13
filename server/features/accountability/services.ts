@@ -54,7 +54,7 @@ export function buildMorningBriefing(state: StudentContext, date: string): Brief
       title: s.title,
       durationMinutes: s.durationMinutes,
       status: s.status,
-      time: s.mode === 'timed' ? s.start.slice(11, 16) : 'flexible'
+      time: s.mode === 'timed' ? new Intl.DateTimeFormat('en-GB',{timeZone:state.profile.timezone,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(s.start)) : 'flexible'
     }));
 
   const upcomingAssessments = state.assessments

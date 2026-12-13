@@ -180,7 +180,7 @@ export function VoiceExperience({
   const [level, setLevel] = useState(0);
   const [inputMode,setInputMode]=useState<'voiceos'|'browser'>('voiceos');
   const [shortcutHeld,setShortcutHeld]=useState(false);
-  const [modifiers,setModifiers]=useState({ctrl:false,shift:false});
+  const [modifiers,setModifiers]=useState({ctrl:false,shift:false,alt:false});
   const [sentText,setSentText]=useState('');
   const transcript=useRef<HTMLTextAreaElement>(null);
   const shortcutLatch=useRef(false);
@@ -204,9 +204,15 @@ export function VoiceExperience({
   const [speaking, setSpeaking] = useState(false);
   const [spokenReplies,setSpokenReplies]=useState(()=>{try{return localStorage.getItem('motion-spoken-replies')!=='off';}catch{return true;}});
   const [speechError,setSpeechError]=useState('');
+  const [voices,setVoices]=useState<SpeechSynthesisVoice[]>([]);
+  const [voiceURI,setVoiceURI]=useState(()=>{try{return localStorage.getItem('motion-reply-voice')||'';}catch{return '';}});
+  const [speechRate,setSpeechRate]=useState(()=>{try{const n=Number(localStorage.getItem('motion-reply-speed'));return n>=0.8&&n<=1.2?n:0.96;}catch{return 0.96;}});
+  const selectedVoice=voices.find(v=>v.voiceURI===voiceURI)||voices.find(v=>/natural|neural|online|google/i.test(v.name))||voices.find(v=>v.default)||voices[0];
   const narrator=useMemo(()=>typeof window!=='undefined'&&'speechSynthesis' in window&&'SpeechSynthesisUtterance' in window
     ?createReplyNarrator(window.speechSynthesis,text=>new SpeechSynthesisUtterance(text),setSpeaking,()=>setSpeechError('Audio unavailable. Tap Read reply to retry.')):null,[]);
   useEffect(()=>()=>narrator?.stop(),[narrator]);
+  useEffect(()=>{if(!('speechSynthesis' in window))return;const load=()=>setVoices(window.speechSynthesis.getVoices().filter(v=>/^en\b/i.test(v.lang)));load();window.speechSynthesis.addEventListener('voiceschanged',load);return()=>window.speechSynthesis.removeEventListener('voiceschanged',load);},[]);
+  useEffect(()=>{try{localStorage.setItem('motion-reply-voice',voiceURI);localStorage.setItem('motion-reply-speed',String(speechRate));}catch{}},[voiceURI,speechRate]);
   useEffect(()=>{try{localStorage.setItem('motion-spoken-replies',spokenReplies?'on':'off');}catch{}if(!spokenReplies)narrator?.stop();},[spokenReplies,narrator]);
   const [dismissedKey, setDismissedKey] = useState('');
 
@@ -287,7 +293,8 @@ export function VoiceExperience({
   useEffect(()=>{
     function releaseShortcut(){if(shortcutLatch.current)dictationAutoSend.release();shortcutLatch.current=false;setShortcutHeld(false);}
     function down(event:KeyboardEvent){
-      setModifiers({ctrl:event.ctrlKey,shift:event.shiftKey});
+      setModifiers({ctrl:event.ctrlKey,shift:event.shiftKey,alt:event.altKey});
+      if((event.key==='Control'||event.key==='Alt')&&event.ctrlKey&&event.altKey&&!event.shiftKey&&!event.repeat){narrator?.stop();if(!active)onOpen?.();}
       if(event.key==='Escape'){narrator?.stop();autoSendCancelled.current=true;dictationAutoSend.cancel();shortcutLatch.current=false;setShortcutHeld(false);return;}
       if(!isVoiceOSShortcut(event)||shortcutLatch.current||processingRef.current||busy)return;
       // Dictation into course/settings fields must keep its original target.
@@ -296,8 +303,8 @@ export function VoiceExperience({
       shortcutLatch.current=true;prepareVoiceOS(true);dictationAutoSend.arm();setShortcutHeld(true);
       // Let VoiceOS receive its OS shortcut. This does not launch or record audio in the browser.
     }
-    function up(event:KeyboardEvent){setModifiers({ctrl:event.ctrlKey,shift:event.shiftKey});if(event.key==='Control'||event.key==='Shift')releaseShortcut();}
-    function blur(){setModifiers({ctrl:false,shift:false});releaseShortcut();}
+    function up(event:KeyboardEvent){setModifiers({ctrl:event.ctrlKey,shift:event.shiftKey,alt:event.altKey});if(event.key==='Control'||event.key==='Shift')releaseShortcut();}
+    function blur(){setModifiers({ctrl:false,shift:false,alt:false});releaseShortcut();}
     window.addEventListener('keydown',down);window.addEventListener('keyup',up);window.addEventListener('blur',blur);
     return()=>{window.removeEventListener('keydown',down);window.removeEventListener('keyup',up);window.removeEventListener('blur',blur);};
   },[active,busy]);
@@ -434,7 +441,7 @@ export function VoiceExperience({
 
   function received(result: VoiceCommandResult) {
     setSpeechError('');
-    if(spokenReplies)narrator?.speak(result.reply);
+    if(spokenReplies)narrator?.speak(result.reply,selectedVoice,speechRate);
     if (result.mutated) setCelebrating(true);
     if ((ending.current || sessionEnding) && result.mutated && result.tool === 'submit_check_in') {
       ending.current = false;
@@ -549,8 +556,10 @@ export function VoiceExperience({
               <button className="voice-close" aria-label="Close AI response" onClick={() => {narrator?.stop();setResponseOpen(false);}}>×</button>
             </div>
             <div className="voice-narration" aria-label="Browser spoken replies">
-              <button className="text-button" disabled={!narrator} aria-pressed={spokenReplies} onClick={()=>{setSpokenReplies(!spokenReplies);if(spokenReplies)narrator?.stop();else{setSpeechError('');narrator?.speak('Spoken replies on.');}}}>Spoken replies {spokenReplies?'on':'off'}</button>
-              {speaking?<button className="text-button" onClick={()=>narrator?.stop()}>Stop speaking</button>:<button className="text-button" disabled={!narrator||!response?.reply||processing} onClick={()=>{setSpeechError('');narrator?.speak(response?.reply||'');}}>Read reply</button>}
+              <button className="text-button" disabled={!narrator} aria-pressed={spokenReplies} onClick={()=>{setSpokenReplies(!spokenReplies);if(spokenReplies)narrator?.stop();else{setSpeechError('');narrator?.speak('Spoken replies on.',selectedVoice,speechRate);}}}>Spoken replies {spokenReplies?'on':'off'}</button>
+              {speaking?<button className="text-button" onClick={()=>narrator?.stop()}>Stop speaking</button>:<button className="text-button" disabled={!narrator||!response?.reply||processing} onClick={()=>{setSpeechError('');narrator?.speak(response?.reply||'',selectedVoice,speechRate);}}>Read reply</button>}
+              <select aria-label="Reply voice" value={voiceURI} onChange={e=>{narrator?.stop();setVoiceURI(e.target.value);}}><option value="">Recommended voice</option>{voices.map(v=><option key={v.voiceURI} value={v.voiceURI}>{v.name}</option>)}</select>
+              <select aria-label="Reply speed" value={speechRate} onChange={e=>{narrator?.stop();setSpeechRate(Number(e.target.value));}}><option value={0.85}>Relaxed</option><option value={0.96}>Natural</option><option value={1.1}>Quick</option></select>
               <small role="status">{!narrator?'Speech unavailable in this browser':speechError||'Browser voice'}</small>
             </div>
 
@@ -659,9 +668,10 @@ export function VoiceExperience({
         </div>
         {inputMode==='voiceos'?<>
           <div className="voiceos-shortcut" aria-label={`Ctrl ${modifiers.ctrl?'pressed':'released'}, Shift ${modifiers.shift?'pressed':'released'}`}><kbd data-pressed={modifiers.ctrl}>Ctrl</kbd><span>+</span><kbd data-pressed={modifiers.shift}>Shift</kbd></div>
-          <p className="voice-recording-status" role="status">{shortcutHeld?'Shortcut held · speak through VoiceOS':processing?'Sending your command...':'Hold to speak · release to auto-send'}</p>
+          <div className="voiceos-agent-shortcut"><span>Agent Mode</span><kbd data-pressed={modifiers.ctrl}>Ctrl</kbd> + <kbd data-pressed={modifiers.alt}>Alt</kbd></div>
+          <p className="voice-recording-status" role="status">{modifiers.ctrl&&modifiers.alt?'Agent shortcut held · continue in VoiceOS':shortcutHeld?'Shortcut held · speak through VoiceOS':processing?'Sending your command...':'Hold to speak · release to auto-send'}</p>
           <div className="voice-controls"><button disabled={pending} onClick={()=>prepareVoiceOS(true)}>New command</button><button className="text-button" onClick={()=>{dictationAutoSend.cancel();setInputMode('browser');setStatus('Ready');}}>Use browser mic</button></div>
-          <p className="voiceos-helper">VoiceOS desktop must be running. Agent Mode can also update this calendar directly.</p>
+          <p className="voiceos-helper">Ctrl + Shift: dictate here. Ctrl + Alt: VoiceOS Agent Mode can edit this calendar directly. Use your configured desktop shortcuts.</p>
         </>:<>
         <p className="voice-recording-status" role="status"><span className={`recording-dot ${listening ? 'active' : ''}`} />{status}</p>
         <div className="voice-controls">

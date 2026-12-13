@@ -10,6 +10,7 @@ const report = z.object({ sessionId: id, actualMinutes: minutes, status: z.enum(
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 export const commitmentInput = z.object({title:z.string().trim().min(1).max(200),start:z.iso.datetime({offset:true}),end:z.iso.datetime({offset:true})}).refine(v=>Date.parse(v.end)>Date.parse(v.start), 'End must be later than start.');
 export const schemas: Record<ServiceName, z.ZodType> = {
+  editCalendarEvent:z.object({kind:z.enum(['study','commitment','assessment']),id:id.optional(),title:z.string().trim().min(1).max(150).optional(),courseId:id.optional(),start:z.iso.datetime({offset:true}),end:z.iso.datetime({offset:true}),expectedRevision:z.number().int().nonnegative(),confirmed:z.boolean().optional()}).strict().refine(v=>Date.parse(v.end)>Date.parse(v.start),'End must follow start.'),
   addCommitment: commitmentInput,
   updateSemester: z.object({label:z.string().min(1).max(80),start:date,end:date}).refine(v=>v.start<=v.end),
   listSemesters: z.object({}),

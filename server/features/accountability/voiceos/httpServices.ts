@@ -34,6 +34,7 @@ export function createHttpServices(baseUrl = motionApiUrl()): ApplicationService
   }
 
   return {
+    editCalendarEvent:input=>call('editCalendarEvent',input),
     getStudentContext: input => call('getStudentContext', input),
     updateStudentProfile: input => call('updateStudentProfile', input),
     importSyllabus: input => call('importSyllabus', input),

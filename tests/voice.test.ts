@@ -16,6 +16,9 @@ test('spoken replies follow audio events, replace old speech, stop safely and re
  narrator.speak('  ');assert.equal(queue.length,4);
  const blocked=createReplyNarrator({speak:()=>{throw new Error('blocked');},cancel:()=>{}},text=>({text} as SpeechSynthesisUtterance),()=>{},()=>failures++);
  blocked.speak('Blocked audio');assert.equal(failures,2);
+ const voice={name:'English Natural',lang:'en-US',voiceURI:'test-natural'} as SpeechSynthesisVoice;
+ narrator.speak('**Study** for 30 min.\nThen rest.',voice,0.85);
+ assert.equal(queue[4].text,'Study for 30 minutes. Then rest.');assert.equal(queue[4].voice,voice);assert.equal(queue[4].rate,0.85);assert.equal(queue[4].lang,'en-US');
 });
 
 test('VoiceOS shortcut accepts only the fresh Ctrl+Shift modifier chord',()=>{
@@ -67,6 +70,34 @@ async function makeTools() {
   };
   return { dir, store, services, tools, call, cleanup: () => rm(dir, { recursive: true, force: true }) };
 }
+
+test('VoiceOS and dictation edits keep exact study placement through preview, approval and stale refresh',async()=>{
+ const {services,store,call,cleanup}=await makeTools();
+ try{
+  const before=store.read();
+  const preview=await call('edit_calendar_event',{kind:'study',id:'today-calculus',date:'today',startTime:'6 pm',durationMinutes:60});
+  const schedule=preview.schedule as {proposalId:string;needsApproval:boolean};assert.equal(schedule.needsApproval,true);assert.deepEqual(store.read().sessions,before.sessions);
+  await services.updateStudentProfile({patch:{name:'Alex Updated'}});
+  const refreshed=await call('approve_schedule_change',{proposalId:schedule.proposalId});assert.equal(refreshed.applied,false);assert.equal(refreshed.regenerated,true);
+  const newSchedule=refreshed.schedule as {proposalId:string};
+  assert.equal(store.read().sessions.find(x=>x.id==='today-calculus')!.mode==='timed'&&(store.read().sessions.find(x=>x.id==='today-calculus') as {start:string}).start,'2026-10-19T14:00:00-04:00');
+  await call('approve_schedule_change',{proposalId:newSchedule.proposalId});
+  const placed=store.read().sessions.find(x=>x.id==='today-calculus')!;assert.equal(placed.durationMinutes,60);assert.equal(placed.mode==='timed'&&Date.parse(placed.start),Date.parse('2026-10-19T18:00:00-04:00'));
+  const {handleVoiceCommand}=await import('../server/features/accountability/assistant');
+  const dictated=await handleVoiceCommand(services,{text:'Move my Calculus study session today to 6 pm for 45 minutes',sessionId:'calendar-dictation-test'});
+  assert.equal(dictated.status,'needs_confirmation');assert.equal(dictated.pendingAction?.tool,'edit_calendar_event');
+  const prepared=await handleVoiceCommand(services,{confirm:{tool:dictated.pendingAction!.tool,args:dictated.pendingAction!.args},sessionId:'calendar-dictation-test'});
+  assert.equal(prepared.schedule?.needsApproval,true);
+  await call('approve_schedule_change',{proposalId:prepared.schedule!.proposalId});
+  assert.equal(store.read().sessions.find(x=>x.id==='today-calculus')!.durationMinutes,45);
+  const approval=await call('edit_calendar_event',{kind:'commitment',id:'seminar',date:'tomorrow',startTime:'11 am',durationMinutes:60});
+  assert.equal(approval.needsConfirmation,true);assert.equal(store.read().commitments.find(c=>c.id==='seminar')!.start,'2026-10-20T12:00:00-04:00');
+  await assert.rejects(call('edit_calendar_event',{kind:'commitment',id:'seminar',date:'tomorrow',startTime:'11 am',durationMinutes:60,confirmed:true}),/expectedRevision/);
+  await call('edit_calendar_event',{kind:'commitment',id:'seminar',date:'tomorrow',startTime:'11 am',durationMinutes:60,confirmed:true,expectedRevision:approval.expectedRevision});
+  assert.equal(Date.parse(store.read().commitments.find(c=>c.id==='seminar')!.start),Date.parse('2026-10-20T11:00:00-04:00'));
+  assert.deepEqual(store.read().logs,before.logs);
+ }finally{await cleanup();}
+});
 
 test('VoiceOS manifest matches registered tools and follows confirmation & glance rules', async () => {
   const manifest = JSON.parse(await readFile(join(VOICEOS_DIR, 'voiceos.integration.json'), 'utf8'));
@@ -259,7 +290,7 @@ test('MCP server exposes all tools over MCP protocol and updates shared state en
   try {
     await Promise.all([mcpServer.connect(serverTransport), client.connect(clientTransport)]);
     const { tools } = await client.listTools();
-    assert.equal(tools.length, 15);
+    assert.equal(tools.length, 16);
 
     const overview = await client.callTool({ name: 'planner_overview', arguments: {} });
     const overviewJson = JSON.parse(((overview.content as { text: string }[])[0]).text);

@@ -8,6 +8,7 @@ import type { ApplicationServices } from '../../../../shared/services';
 import type { Assessment, Availability, Course, ScheduleChangeProposal, StudentContext, StudySession } from '../../../../shared/types';
 import { buildMorningBriefing } from '../services';
 import { syllabusTools } from './syllabusTools';
+import {localEventTime} from '../../../../shared/calendarTime';
 
 export class ToolError extends Error { constructor(public code: string, message: string) { super(message); } }
 
@@ -185,6 +186,25 @@ export function createTools(services: ApplicationServices): ToolDefinition[] {
   return [
     ...syllabusTools(services),
     defineTool({
+      name:'edit_calendar_event',title:'Place or edit calendar event',readOnly:false,
+      description:'Place a study session or commitment, move an existing calendar event, or extend/shorten its duration to the exact time requested. Read get_schedule/planner_overview first for IDs; never guess between matching events. Use kind study, commitment or assessment. Existing assessments require their ID. Study edits return an exact pending proposal: ask the student to approve it with approve_schedule_change; do NOT call replan_schedule, which would replace their chosen placement. For commitments and assessments first call with confirmed false to read back the exact change, then confirmed true with the returned expectedRevision only after the student confirms. Conflicting study placements are rejected by the real engine. Times use the profile timezone and dates use the planner date.',
+      inputSchema:{kind:z.enum(['study','commitment','assessment']),id:z.string().optional(),title:z.string().min(1).max(150).optional(),course:courseArg.optional(),date:z.string().describe('Target date: today, tomorrow, weekday or YYYY-MM-DD'),startTime:z.string().describe('Target local start time, e.g. 3 pm'),endTime:z.string().optional(),durationMinutes:z.number().int().min(5).max(1440).optional(),endDate:z.string().optional(),confirmed:z.boolean().optional(),expectedRevision:z.number().int().nonnegative().optional()},
+      async handler(args){
+        const ctx=await services.getStudentContext({});
+        const date=resolveDate(ctx,args.date),start=localEventTime(date,parseTime(args.startTime),ctx.profile.timezone);
+        if(!args.endTime&&!args.durationMinutes)throw new ToolError('INVALID_INPUT','Supply the requested end time or duration.');
+        const end=args.endTime?localEventTime(resolveDate(ctx,args.endDate||date),parseTime(args.endTime),ctx.profile.timezone):new Date(Date.parse(start)+args.durationMinutes!*60000).toISOString();
+        const existing=args.id?(args.kind==='study'?ctx.sessions:args.kind==='commitment'?ctx.commitments:ctx.assessments).find(x=>x.id===args.id):undefined;
+        if(args.id&&!existing)throw new ToolError('NOT_FOUND','That calendar event no longer exists. Read the current calendar.');
+        const input={kind:args.kind,id:args.id,title:args.title||existing?.title,courseId:args.course?resolveCourse(ctx,args.course).id:existing&&'courseId' in existing?existing.courseId:undefined,start,end,expectedRevision:args.expectedRevision??ctx.revision,confirmed:args.confirmed};
+        if(args.kind!=='study'&&!args.confirmed)return {needsConfirmation:true,expectedRevision:ctx.revision,event:input,message:`Confirm ${input.title||'event'}: ${start} to ${end}, in ${ctx.profile.timezone}. No changes saved yet.`};
+        if(args.kind!=='study'&&args.expectedRevision===undefined)throw new ToolError('APPROVAL_REQUIRED','Read back the edit first; confirmation must include its expectedRevision.');
+        const result=await services.editCalendarEvent(input);
+        const after=await services.getStudentContext({});const schedule=result.proposal?describeProposal(after,result.proposal):undefined;
+        return {event:result.event,...(schedule?{schedule}:{}),message:args.kind==='study'?`Prepared the exact study placement. ${schedule?.message} Ask for approval before applying.`:`Saved ${result.event.title} from ${start} to ${end}. ${schedule?.message||''}`};
+      }
+    }),
+    defineTool({
       name:'update_confidence',title:'Update subject confidence',readOnly:false,
       inputSchema:{course:courseArg,confidence:z.number().int().min(1).max(5).optional().describe('Explicit rating 1-5. If the student simply says struggling, use 2 (and narrate this); do not invent a study log.')},
       description:'Use when the student says they are struggling with a subject, finding it difficult, feeling lost or more confident. Update confidence without claiming they studied or missed a session. Resolve their existing course. Struggling defaults to 2/5; explicit ratings override it. Reuse the check-in proposal, never request a second preview.',
@@ -215,12 +235,12 @@ export function createTools(services: ApplicationServices): ToolDefinition[] {
         const today = ctx.sessions.filter(s => s.date === ctx.today);
         const average = courses.length ? Math.round(courses.reduce((n, c) => n + c.currentGrade, 0) / courses.length) : 0;
         return {
-          today: ctx.today, weekday: WEEKDAYS[weekdayOf(ctx.today) - 1], student: ctx.profile.name, timezone: ctx.profile.timezone, semester: { start: ctx.profile.semesterStart, end: ctx.profile.semesterEnd },
+          revision:ctx.revision,today: ctx.today, weekday: WEEKDAYS[weekdayOf(ctx.today) - 1], student: ctx.profile.name, timezone: ctx.profile.timezone, semester: { start: ctx.profile.semesterStart, end: ctx.profile.semesterEnd },
           courses,
-          assessments: [...ctx.assessments].sort((a, b) => a.dueDate.localeCompare(b.dueDate)).map(a => ({ course: courseName(ctx, a.courseId), title: a.title, dueDate: a.dueDate, weightPercent: a.weightPercent, gradePercent: a.gradePercent, upcoming: a.dueDate >= ctx.today })),
+          assessments: [...ctx.assessments].sort((a, b) => a.dueDate.localeCompare(b.dueDate)).map(a => ({ id:a.id,course: courseName(ctx, a.courseId), title: a.title, dueDate: a.dueDate, weightPercent: a.weightPercent, gradePercent: a.gradePercent, upcoming: a.dueDate >= ctx.today })),
           todaySessions: today.map(s => sessionView(ctx, s)),
           availability: WEEKDAYS.map((day, i) => ({ day, windows: dayWindows(ctx.availability, i + 1) })),
-          upcomingCommitments: ctx.commitments.filter(c => c.end.slice(0, 10) >= ctx.today).map(c => ({ title: c.title, start: c.start, end: c.end })),
+          upcomingCommitments: ctx.commitments.filter(c => c.end.slice(0, 10) >= ctx.today).map(c => ({ id:c.id,title: c.title, start: c.start, end: c.end })),
           pendingApprovals: pending,
           ...glance(header('Motion planner', ctx.today),
             stats([['Planned today', `${today.filter(s => s.status === 'planned').reduce((n, s) => n + s.durationMinutes, 0)} min`], ['Average grade', `${average}%`], ['Pending approvals', String(pending.filter(p => p.needsApproval).length)]]),
@@ -238,9 +258,9 @@ export function createTools(services: ApplicationServices): ToolDefinition[] {
         if (to < from) throw new ToolError('INVALID_INPUT', 'The end date must not be before the start date.');
         const schedule = await services.getSchedule({ start: from, end: to });
         const sessions = [...schedule.sessions].sort((a, b) => when(a).localeCompare(when(b))).map(s => sessionView(ctx, s));
-        const deadlines = schedule.assessments.map(a => ({ course: courseName(ctx, a.courseId), title: a.title, dueDate: a.dueDate, weightPercent: a.weightPercent }));
+        const deadlines = schedule.assessments.map(a => ({ id:a.id,course: courseName(ctx, a.courseId), title: a.title, dueDate: a.dueDate, weightPercent: a.weightPercent }));
         return {
-          start: from, end: to, sessions, deadlines, commitments: schedule.commitments.map(c => ({ title: c.title, start: c.start, end: c.end })),
+          start: from, end: to, sessions, deadlines, commitments: schedule.commitments.map(c => ({ id:c.id,title: c.title, start: c.start, end: c.end })),
           ...glance(header('Motion schedule', `${from} → ${to}`),
             listBlock(`${sessions.length} sessions · ${deadlines.length} deadlines`, [...deadlines.map(d => ({ icon: 'star', title: `${d.course} · ${d.title}`, subtitle: `Due ${d.dueDate} · ${d.weightPercent}%` })), ...sessions.map(s => ({ icon: 'clock', title: `${s.course} · ${s.title}`, subtitle: `${s.when} · ${s.durationMinutes} min`, trailing: s.status }))]) ?? keyValue([['Schedule', 'Nothing planned in this range']]))
         };
@@ -389,6 +409,13 @@ export function createTools(services: ApplicationServices): ToolDefinition[] {
           return { applied: true, schedule, message: schedule.changes.length ? `${schedule.message} Motion's calendar now shows the new plan.` : 'Approved. There were no session changes to apply.', ...glance(header('Schedule approved', undefined, 'check'), scheduleBlock(schedule)) };
         } catch (e) {
           if (codeOf(e) !== 'STALE_PROPOSAL') throw e;
+          if(target.reason.startsWith('Manual calendar edit:')){
+            const after=target.changes[0]?.after;if(!after||after.mode!=='timed')throw e;
+            const current=await services.getStudentContext({});
+            const result=await services.editCalendarEvent({kind:'study',...(target.changes[0].before?{id:after.id}:{}),title:after.title,courseId:after.courseId,start:after.start,end:after.end,expectedRevision:current.revision});
+            const schedule=describeProposal(await services.getStudentContext({}),result.proposal!);
+            return {applied:false,regenerated:true,schedule,message:'The calendar changed. I revalidated your exact placement; confirm this refreshed proposal before applying.'};
+          }
           const { schedule } = await adapt(services, target.reason.startsWith('Refreshed: ') ? target.reason : `Refreshed: ${target.reason}`);
           return { applied: schedule.status === 'applied', regenerated: true, schedule, message: `Your plan changed after that proposal was made, so I generated a fresh one. ${schedule.message}${schedule.needsApproval ? ' Confirm again to apply it.' : ''}`, ...glance(header('Proposal refreshed', undefined, 'calendar'), scheduleBlock(schedule)) };
         }

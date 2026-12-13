@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { StudentContext } from '../../../shared/types';
 import { timedBlocks, zonedParts } from './calendarLayout';
+import {eventDraft,type EventDraft} from './CalendarEventEditor';
 
 const hourLabel = (h: number) => `${h % 12 || 12}${h < 12 ? 'am' : 'pm'}`;
 const fmtMin = (m: number) => {
@@ -52,9 +53,19 @@ function cleanTaskTitle(title: string): string {
     .replace(/^Weekly study$/i, 'Concept review');
 }
 
-export function HourlyCalendar({ s, days }: { s: StudentContext; days: string[] }) {
+export function HourlyCalendar({ s, days, onEdit }: { s: StudentContext; days: string[]; onEdit:(draft:EventDraft)=>void }) {
   const scroll = useRef<HTMLDivElement>(null);
   const [expandedDay, setExpandedDay] = useState<string | null>(null);
+  const [drop,setDrop]=useState<{day:string;minute:number}|null>(null);
+  const [resize,setResize]=useState<{id:string;day:string;kind:EventDraft['kind'];start:number;end:number}|null>(null);
+  const grid={gridTemplateColumns:`60px repeat(${days.length},minmax(90px,1fr))`,minWidth:days.length===1?'0':'740px'};
+  const slot=(y:number,top:number)=>Math.max(0,Math.min(1425,Math.round((y-top)/64*4)*15));
+  const place=(draft:EventDraft,day:string,minute:number,duration:number)=>{
+    const clock=(m:number)=>`${String(Math.floor(m/60)).padStart(2,'0')}:${String(m%60).padStart(2,'0')}`;
+    const end=minute+duration;
+    const endDay=new Date(`${day}T12:00:00Z`);endDay.setUTCDate(endDay.getUTCDate()+Math.floor(end/1440));
+    onEdit({...draft,date:day,time:clock(minute),endDate:endDay.toISOString().slice(0,10),endTime:clock(end%1440)});
+  };
 
   const dayBlocks = useMemo(() => days.map(day => ({ day, blocks: timedBlocks(s, day) })), [s, days]);
 
@@ -72,7 +83,7 @@ export function HourlyCalendar({ s, days }: { s: StudentContext; days: string[] 
 
   return (
     <div className="hourly-calendar">
-      <div className="hourly-head">
+      <div className="hourly-head" style={grid}>
         <div className="timezone-label" title={s.profile.timezone}>{shortTz(s.profile.timezone)}</div>
         {days.map(day => (
           <div className={`hourly-day ${day === s.today ? 'today' : ''}`} key={day}>
@@ -83,7 +94,7 @@ export function HourlyCalendar({ s, days }: { s: StudentContext; days: string[] 
       </div>
 
       {hasDeadlines && (
-        <div className="deadline-strip" aria-label="Fixed academic deadlines">
+        <div className="deadline-strip" style={grid} aria-label="Fixed academic deadlines">
           <span className="deadline-strip-label">Deadlines</span>
           {days.map(day => {
             const list = s.assessments.filter(a => a.dueDate === day);
@@ -143,14 +154,20 @@ export function HourlyCalendar({ s, days }: { s: StudentContext; days: string[] 
       )}
 
       <div className="hour-scroll" ref={scroll}>
-        <div className="hourly-body">
+        <div className="hourly-body" style={grid}>
           <div className="hour-labels">
             {Array.from({ length: 24 }, (_, h) => (
               <span style={{ top: h * 64 }} key={h}>{hourLabel(h)}</span>
             ))}
           </div>
           {dayBlocks.map(({ day, blocks }) => (
-            <div className={`hour-track ${day === s.today ? 'is-today-track' : ''}`} key={day}>
+            <div className={`hour-track ${day === s.today ? 'is-today-track' : ''}`} key={day}
+              aria-label={`Calendar ${day}`}
+              onDoubleClick={e=>{if(e.target instanceof Element&&e.target.closest('.positioned-event'))return;onEdit(eventDraft(s,'commitment',undefined,day,slot(e.clientY,e.currentTarget.getBoundingClientRect().top)));}}
+              onDragOver={e=>{e.preventDefault();e.dataTransfer.dropEffect='move';setDrop({day,minute:slot(e.clientY,e.currentTarget.getBoundingClientRect().top)});}}
+              onDragLeave={()=>setDrop(null)}
+              onDrop={e=>{e.preventDefault();setDrop(null);try{const data=JSON.parse(e.dataTransfer.getData('application/motion-event'));if(!['study','commitment','assessment'].includes(data.kind)||typeof data.id!=='string')return;const draft=eventDraft(s,data.kind,data.id);place(draft,day,Math.max(0,slot(e.clientY-(data.offset||0),e.currentTarget.getBoundingClientRect().top)),data.duration);}catch{}}}>
+              {drop?.day===day&&<div className="calendar-drop-preview" style={{top:drop.minute/60*64}}>{fmtMin(drop.minute)}</div>}
               {Array.from({ length: 24 }, (_, h) => (
                 <div className="hour-line" style={{ top: h * 64 }} key={h} />
               ))}
@@ -159,6 +176,10 @@ export function HourlyCalendar({ s, days }: { s: StudentContext; days: string[] 
                 const isAssessment = x.kind === 'Assessment';
                 const isFixed = isCommitment || isAssessment;
                 const session = !isFixed ? s.sessions.find(item => item.id === x.id) : undefined;
+                const kind:EventDraft['kind']=isCommitment?'commitment':isAssessment?'assessment':'study';
+                const editable=day>=s.today&&day>=s.semester.start&&day<=s.semester.end&&(!session||session.status==='planned')&&(!session||session.date>=s.today)&&(!isAssessment||s.assessments.find(a=>a.id===x.id)?.gradePercent===null);
+                const original=editable?eventDraft(s,kind,x.id):null;
+                const singleDay=original&&original.date===day&&(original.endDate===day||original.endTime==='00:00');
                 const assessment = isAssessment ? s.assessments.find(item => item.id === x.id) : undefined;
                 const course = s.courses.find(c => c.id === x.courseId);
                 const state = session
@@ -191,9 +212,17 @@ export function HourlyCalendar({ s, days }: { s: StudentContext; days: string[] 
                     data-motion-version={JSON.stringify([x.title, x.start, x.end, session?.status, session?.date, assessment?.weightPercent])}
                     className={`positioned-event ${isFixed ? 'event-fixed' : 'event-adaptive'} ${isAssessment ? 'event-assessment' : ''} tier-${tier} state-${state}`}
                     key={`${x.kind}-${x.id}`}
+                    draggable={!!(editable&&singleDay)}
+                    tabIndex={editable?0:undefined}
+                    role={editable?'button':undefined}
+                    aria-label={editable?`Edit ${x.title} on ${day}`:undefined}
+                    onClick={()=>{if(editable)onEdit(eventDraft(s,kind,x.id));}}
+                    onKeyDown={e=>{if(editable&&(e.key==='Enter'||e.key===' ')){e.preventDefault();onEdit(eventDraft(s,kind,x.id));}}}
+                    onDragStart={e=>{if(!editable||!singleDay){e.preventDefault();return;}e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('application/motion-event',JSON.stringify({kind,id:x.id,duration:x.end-x.start,offset:e.clientY-e.currentTarget.getBoundingClientRect().top}));}}
+                    onDragEnd={()=>setDrop(null)}
                     style={{
                       top: (x.start / 60) * 64 + 1,
-                      height: heightPx,
+                      height: resize?.id===x.id&&resize.day===day?Math.max(14,(resize.end-x.start)/60*64-2):heightPx,
                       left: `calc(${(x.lane / x.lanes) * 100}% + 2px)`,
                       width: `calc(${100 / x.lanes}% - 4px)`,
                       backgroundColor: theme.bg,
@@ -203,6 +232,12 @@ export function HourlyCalendar({ s, days }: { s: StudentContext; days: string[] 
                     }}
                     title={tooltip}
                   >
+                    {editable&&singleDay&&<span className="event-resize-handle" role="separator" aria-label={`Resize ${x.title}`} title="Drag to change end time"
+                      onClick={e=>e.stopPropagation()}
+                      onPointerDown={e=>{e.preventDefault();e.stopPropagation();e.currentTarget.setPointerCapture(e.pointerId);setResize({id:x.id,day,kind,start:x.start,end:x.end});}}
+                      onPointerMove={e=>{if(!e.currentTarget.hasPointerCapture(e.pointerId))return;const track=e.currentTarget.closest('.hour-track');if(!track)return;const end=Math.max(x.start+15,Math.min(1440,slot(e.clientY,track.getBoundingClientRect().top)));setResize({id:x.id,day,kind,start:x.start,end});}}
+                      onPointerCancel={()=>setResize(null)}
+                      onPointerUp={e=>{if(!e.currentTarget.hasPointerCapture(e.pointerId))return;e.currentTarget.releasePointerCapture(e.pointerId);if(resize)place(eventDraft(s,kind,x.id),day,x.start,resize.end-x.start);setResize(null);}}/>}
                     {tier === 'micro' && (
                       <strong className="ev-line">{isFixed ? `🔒 ${primaryLabel}` : primaryLabel}</strong>
                     )}

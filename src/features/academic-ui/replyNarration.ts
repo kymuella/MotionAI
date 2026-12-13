@@ -14,13 +14,14 @@ export function createReplyNarrator(
   }
   return {
     stop,
-    speak(text: string) {
+    speak(text: string, voice?:SpeechSynthesisVoice, rate=0.96) {
       stop();
       if (!text.trim()) return;
-      const next = utterance(text);
+      const next = utterance(text.replace(/\*\*|__|`/g,'').replace(/\b(\d+)\s*min\b/g,'$1 minutes').replace(/\n+/g,'. ').replace(/\.\s*\./g,'.'));
       current = next;
-      next.lang = 'en-CA';
-      next.rate = 1;
+      next.lang = voice?.lang||'en-CA';
+      if(voice)next.voice=voice;
+      next.rate = rate;
       next.onstart = () => { if (current === next) speaking(true); };
       next.onend = () => { if (current === next) { current = undefined; speaking(false); } };
       next.onerror = () => { if (current === next) { current = undefined; speaking(false); failed(); } };
