@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import {createPortal} from 'react-dom';
 
 export type CompanionState = 'idle' | 'listening' | 'thinking' | 'speaking' | 'rescheduling' | 'celebrating' | 'error';
 
@@ -166,6 +167,7 @@ export function CompanionDock({
   const [pos, setPos] = useState<Position>(() => loadSavedPosition());
   const [dragging, setDragging] = useState(false);
   const [bouncing, setBouncing] = useState(false);
+  const [popupHost,setPopupHost]=useState<HTMLElement|null>(null);
   const [bubbleStyle, setBubbleStyle] = useState<{ left: number; top: number; placement: 'above' | 'below' | 'left' | 'right' }>({
     left: 16,
     top: 16,
@@ -176,6 +178,38 @@ export function CompanionDock({
   const dragRef = useRef<{ pointerId: number; startX: number; startY: number; originX: number; originY: number; moved: boolean } | null>(null);
   const suppressClickRef = useRef(false);
   const bounceTimerRef = useRef<number | null>(null);
+  const dockRef=useRef<HTMLDivElement>(null);
+  const previousDock=useRef({host:popupHost,pos});
+  useLayoutEffect(()=>{
+    const before=previousDock.current;
+    if(before.host!==popupHost&&dockRef.current&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+      dockRef.current.animate([{transform:`translate(${before.pos.x-pos.x}px,${before.pos.y-pos.y}px)`},{transform:'none'}],{duration:650,easing:'cubic-bezier(.22,.8,.22,1)'});
+    }
+    previousDock.current={host:popupHost,pos};
+  },[popupHost,pos]);
+
+  useEffect(()=>{
+    let target:HTMLElement|null=null,frame=0;
+    const follow=()=>{
+      const candidates=Array.from(document.querySelectorAll<HTMLElement>('dialog[open], [role="dialog"], .voice-window:not([hidden]), .deadline-popover, .inline-review'))
+        .filter(el=>el.getClientRects().length&&!el.closest('[hidden]'));
+      const modal=candidates.filter(el=>el.matches('dialog[open]')).at(-1);
+      const next=modal||candidates.at(-1)||null;
+      setPopupHost(modal||null);
+      if(next===target||dragRef.current)return;
+      target=next;
+      if(!next){setPos(loadSavedPosition());return;}
+      const rect=next.getBoundingClientRect(),{w,h}=mascotSize();
+      const x=rect.right+w+16<innerWidth?rect.right+12:rect.left>w+16?rect.left-w-12:rect.right-w;
+      const y=rect.right+w+16<innerWidth||rect.left>w+16?rect.top+20:rect.bottom+h+12<innerHeight?rect.bottom+12:rect.top-h-12;
+      setPos(clampPosition({x,y}));triggerBounce();
+    };
+    const schedule=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(follow);};
+    const observer=new MutationObserver(schedule);
+    observer.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['open','hidden']});
+    window.addEventListener('resize',schedule);schedule();
+    return()=>{observer.disconnect();cancelAnimationFrame(frame);window.removeEventListener('resize',schedule);};
+  },[]);
 
   function triggerBounce() {
     if (bounceTimerRef.current) window.clearTimeout(bounceTimerRef.current);
@@ -301,7 +335,7 @@ export function CompanionDock({
     triggerBounce();
   }
 
-  return (
+  return createPortal(
     <>
       <div
         ref={bubbleHostRef}
@@ -311,6 +345,7 @@ export function CompanionDock({
         {bubble}
       </div>
       <div
+        ref={dockRef}
         className={`companion-dock${dragging ? ' is-dragging' : ''}`}
         style={{ left: pos.x, top: pos.y }}
       >
@@ -327,6 +362,6 @@ export function CompanionDock({
           onPointerCancel={finishDrag}
         />
       </div>
-    </>
+    </>,popupHost||document.body
   );
 }

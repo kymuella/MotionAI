@@ -122,6 +122,7 @@ export function HourlyCalendar({ s, days, onEdit, onPlace, saving=false }: { s: 
                       <span aria-hidden="true">🔒</span> {course?.code} · {first.title}
                     </span>
                     <small>{firstTime ? `${firstTime} · ` : ''}{first.weightPercent}%{urgency === 'due-today' ? ' · Today' : urgency === 'overdue' ? ' · Check status' : ''}</small>
+                    {s.eventNotes?.[`assessment:${first.id}`]&&<small className="event-note-preview" title={s.eventNotes[`assessment:${first.id}`]}>Note: {s.eventNotes[`assessment:${first.id}`]}</small>}
                   </article>
                 )}
                 {extra > 0 && (
@@ -180,6 +181,7 @@ export function HourlyCalendar({ s, days, onEdit, onPlace, saving=false }: { s: 
                 const isFixed = isCommitment || isAssessment;
                 const session = !isFixed ? s.sessions.find(item => item.id === x.id) : undefined;
                 const kind:EventDraft['kind']=isCommitment?'commitment':isAssessment?'assessment':'study';
+                const notes=s.eventNotes?.[`${kind}:${x.id}`]?.trim();
                 const editable=!saving&&day>=s.today&&day>=s.semester.start&&day<=s.semester.end&&(!session||session.status==='planned')&&(!session||session.date>=s.today)&&(!isAssessment||s.assessments.find(a=>a.id===x.id)?.gradePercent===null);
                 const original=editable?eventDraft(s,kind,x.id):null;
                 const singleDay=original&&original.date===day&&(original.endDate===day||original.endTime==='00:00');
@@ -233,7 +235,7 @@ export function HourlyCalendar({ s, days, onEdit, onPlace, saving=false }: { s: 
                       ...(isAssessment ? { borderColor: `${theme.accent}55`, borderLeftColor: theme.accent } : {}),
                       color: theme.ink
                     }}
-                    title={`${tooltip} · ${editable&&singleDay?'Drag to move · Drag either edge to resize · Click to edit':'Click for details and notes'}`}
+                    title={`${tooltip}${notes?` · Notes: ${notes}`:''} · ${editable&&singleDay?'Drag to move · Drag either edge to resize · Click to edit':'Click for details and notes'}`}
                   >
                     {editable&&singleDay&&(['start','end'] as const).map(edge=><span key={edge} className={`event-resize-handle resize-${edge}`} role="separator" aria-orientation="horizontal" aria-label={`Resize ${edge} of ${x.title}`} title={`Drag to change ${edge} time`}
                       onClick={e=>e.stopPropagation()}
@@ -244,11 +246,11 @@ export function HourlyCalendar({ s, days, onEdit, onPlace, saving=false }: { s: 
                       onPointerUp={e=>{e.stopPropagation();if(!e.currentTarget.hasPointerCapture(e.pointerId))return;e.currentTarget.releasePointerCapture(e.pointerId);const current=resizeLive.current;resizeLive.current=null;setResize(null);if(current&&(current.start!==x.start||current.end!==x.end)){suppressClick.current=true;place(eventDraft(s,kind,x.id),day,current.start,current.end-current.start);setTimeout(()=>{suppressClick.current=false;},0);}}}/>)}
                     {resize?.id===x.id&&resize.day===day&&<span className="event-resize-time">{fmtMin(resize.start)}–{fmtMin(resize.end)}</span>}
                     {tier === 'micro' && (
-                      <strong className="ev-line">{isFixed ? `🔒 ${primaryLabel}` : primaryLabel}</strong>
+                      <strong className="ev-line">{notes?`Note: ${notes}`:isFixed ? `🔒 ${primaryLabel}` : primaryLabel}</strong>
                     )}
                     {tier === 'short' && (
                       <strong className="ev-line">
-                        {isAssessment ? `🔒 ${primaryLabel} · ${taskLabel}` : isCommitment ? `🔒 ${primaryLabel}` : `${primaryLabel} · ${duration}m`}
+                        {notes?`Note: ${notes}`:isAssessment ? `🔒 ${primaryLabel} · ${taskLabel}` : isCommitment ? `🔒 ${primaryLabel}` : `${primaryLabel} · ${duration}m`}
                       </strong>
                     )}
                     {tier === 'medium' && (
@@ -259,8 +261,8 @@ export function HourlyCalendar({ s, days, onEdit, onPlace, saving=false }: { s: 
                           {state === 'completed' && <span className="ev-badge done" aria-label="Completed">✓</span>}
                           {state === 'unconfirmed' && <span className="ev-badge unconf" aria-label="Unconfirmed">•</span>}
                         </div>
-                        <span className="ev-sub">
-                          {isAssessment ? `${taskLabel} · ${timeRange}` : isCommitment ? timeRange : `${taskLabel} · ${duration} min`}
+                        <span className={`ev-sub ${notes?'event-note-preview':''}`}>
+                          {notes?`Note: ${notes}`:isAssessment ? `${taskLabel} · ${timeRange}` : isCommitment ? timeRange : `${taskLabel} · ${duration} min`}
                         </span>
                       </>
                     )}
@@ -272,8 +274,8 @@ export function HourlyCalendar({ s, days, onEdit, onPlace, saving=false }: { s: 
                           {state === 'completed' && <span className="ev-badge done" aria-label="Completed">✓</span>}
                           {state === 'unconfirmed' && <span className="ev-badge unconf" aria-label="Unconfirmed">Unconfirmed</span>}
                         </div>
-                        <span className="ev-sub">
-                          {isAssessment ? taskLabel : isCommitment ? `${duration} min` : `${taskLabel} · ${duration} min`}
+                        <span className={`ev-sub ${notes?'event-note-preview':''}`}>
+                          {notes?`Note: ${notes}`:isAssessment ? taskLabel : isCommitment ? `${duration} min` : `${taskLabel} · ${duration} min`}
                         </span>
                         <small className="ev-time">{timeRange}</small>
                       </>

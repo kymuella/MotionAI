@@ -1128,3 +1128,14 @@ test('P0 regression: commitment modification time parsing distinguishes source v
     } finally { clearVoiceSession(sid); await cleanup(); }
   }
 });
+
+test('chat dates use the student timezone, handle midnight and DST, and preserve unknown legacy timestamps',async()=>{
+ const {chatDayLabel,chatTime}=await import('../src/features/academic-ui/chatTime');
+ assert.equal(chatDayLabel(Date.parse('2026-12-14T02:00:00Z'),'2026-12-13','America/Toronto'),'Today');
+ assert.equal(chatDayLabel(Date.parse('2026-12-13T02:00:00Z'),'2026-12-13','America/Toronto'),'Yesterday');
+ assert.equal(chatDayLabel(Date.parse('2026-10-19T16:00:00Z'),'2026-12-13','America/Toronto'),'October 19, 2026');
+ assert.equal(chatDayLabel(Date.parse('2026-11-01T04:30:00Z'),'2026-11-02','America/Toronto'),'Yesterday');
+ assert.equal(chatTime(Date.parse('2026-12-14T02:00:00Z'),'America/Toronto'),'9:00 PM');
+ assert.equal(chatDayLabel(undefined,'2026-12-13','America/Toronto'),'Earlier messages');
+ assert.equal(chatTime(undefined,'America/Toronto'),'Time unavailable');
+});

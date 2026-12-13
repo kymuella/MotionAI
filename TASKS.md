@@ -95,3 +95,5 @@ Dictation narration now defaults to short plan/calendar summaries while full car
 - Unified real hosted VoiceOS tool results into Mr. Motion chat across modes, with color-coded cards, proposal review/approval and no duplicate narration or student writes. Added contextual day/course follow-ups. Verified authenticated MCP-to-browser briefing and proposal-to-calendar approval in an isolated database.
 
 - Replaced fixed demo today with live timezone date/time and midnight-safe proposal revisions; preserved historical sessions/logs/deadlines. Added full-month chat dates and live calendar clock. Added reply_in_motion so the VoiceOS agent can send its own natural reply and concise spoken summary into the website without an additional AI provider key.
+
+UI polish: timestamped Mr. Motion messages with local-day separators; one temporary shared save status; calendar refresh no longer waits on the semester list; popup-following companion; optional quiet synthesized interface sounds; truncated event note previews and reduced-motion-aware transitions. Production build, type checking and 49 automated tests passed.

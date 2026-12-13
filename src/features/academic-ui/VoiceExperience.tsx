@@ -9,6 +9,7 @@ import {createReplyNarrator} from './replyNarration';
 import {requestsFullReply,spokenSummary,wantsDetailedNarration} from './spokenSummary';
 import {cleanVoiceTranscript} from '../../../shared/voiceTranscript';
 import {longDate,readableDates} from '../../../shared/displayTime';
+import {chatDayLabel,chatTime} from './chatTime';
 
 export interface Recognition {
   continuous: boolean;
@@ -22,7 +23,7 @@ export interface Recognition {
   abort(): void;
 }
 type SpeechWindow = Window & { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition };
-interface ChatTurn { role: 'user' | 'assistant'; text: string; card?: VoiceAssistantCard; source?:'voiceos' }
+interface ChatTurn { role: 'user' | 'assistant'; text: string; at?:number; card?: VoiceAssistantCard; source?:'voiceos' }
 export function cleanVoiceHistory(turns:ChatTurn[]){
  const history:ChatTurn[]=[];let discarded=false;
  for(const turn of turns){
@@ -379,12 +380,13 @@ export function VoiceExperience({
   }
 
   async function submit(command = text.trim()) {
+    const commandAt=Date.now();
     command=cleanVoiceTranscript(command);
     if (!command || busy || processingRef.current) return;
     narrator?.stop();
     dictationAutoSend.cancel();
     if(response&&requestsFullReply(command)){
-      setHistory(prev=>[...prev.slice(-38),{role:'user',text:command},{role:'assistant',text:response.reply}]);
+      setHistory(prev=>[...prev.slice(-38),{role:'user',text:command,at:commandAt},{role:'assistant',text:response.reply,at:Date.now()}]);
       setText(command);setSentText(command);setError('');
       if(selectedVoice)narrator?.speak(readableDates(response.reply,context.profile.timezone),selectedVoice,speechRate);
       return;
@@ -396,7 +398,7 @@ export function VoiceExperience({
     try {
       const result = await sendVoiceCommand({ text: command, sessionId: conversationId.current });
       if (!alive.current) return;
-      setHistory(prev => [...prev.slice(-38), { role: 'user', text: command }, { role: 'assistant', text: result.reply, ...(result.card ? { card: result.card } : {}) }]);
+      setHistory(prev => [...prev.slice(-38), { role: 'user', text: command,at:commandAt }, { role: 'assistant', text: result.reply,at:Date.now(), ...(result.card ? { card: result.card } : {}) }]);
       setResponse(result);
       received(result,wantsDetailedNarration(command));
       setText(command);
@@ -438,7 +440,7 @@ export function VoiceExperience({
         const cleaned = tool === 'approve_schedule_change'
           ? prev.filter(t => !(t.card?.kind === 'proposal' && t.card.status === 'pending'))
           : prev;
-        return [...cleaned.slice(-39), { role: 'assistant', text: finalResult.reply, ...(finalResult.card ? { card: finalResult.card } : {}) }];
+        return [...cleaned.slice(-39), { role: 'assistant', text: finalResult.reply,at:Date.now(), ...(finalResult.card ? { card: finalResult.card } : {}) }];
       });
       setResponse(finalResult);
       received(finalResult);
@@ -467,7 +469,7 @@ export function VoiceExperience({
         const activity=await getVoiceActivity(context.semester.id,cursor,controller.signal);
         if(disposed)return;cursor=activity.cursor||'empty';
         if(!activity.events.length)return;
-        setHistory(previous=>[...previous,...activity.events.map(({response:r})=>({role:'assistant' as const,text:r.reply,source:'voiceos' as const,...(r.card?{card:r.card}:{})}))].slice(-40));
+        setHistory(previous=>[...previous,...activity.events.map(({response:r,at})=>({role:'assistant' as const,text:r.reply,at:at??Date.now(),source:'voiceos' as const,...(r.card?{card:r.card}:{})}))].slice(-40));
         const latest=activity.events.at(-1)!.response;
         if(!processingRef.current)setResponse(previous=>previous?.status==='needs_confirmation'?previous:latest);
         setEditorOpen(true);
@@ -536,7 +538,7 @@ export function VoiceExperience({
       .then(result => {
         if (!alive.current) return;
         setResponse(result);
-        setHistory(prev => [...prev, { role: 'assistant', text: result.reply, ...(result.card ? { card: result.card } : {}) }]);
+        setHistory(prev => [...prev, { role: 'assistant', text: result.reply,at:Date.now(), ...(result.card ? { card: result.card } : {}) }]);
         received(result);
         try { localStorage.setItem(key, 'shown'); } catch {}
       })
@@ -631,14 +633,16 @@ export function VoiceExperience({
             ) : error ? (
               <p className="voice-error" role="alert">{error}</p>
             ) : history.length > 0 ? (
-              history.slice(-8).map((turn, i) => (
+              history.slice(-40).map((turn, i,turns) => (
                 <div key={i} className={`chat-turn ${turn.role}`}>
+                  {(i===0||chatDayLabel(turn.at,context.today,context.profile.timezone)!==chatDayLabel(turns[i-1].at,context.today,context.profile.timezone))&&<div className="chat-day-separator"><span>{chatDayLabel(turn.at,context.today,context.profile.timezone)}</span></div>}
                   {turn.source==='voiceos'&&<small className="voiceos-result-label">VoiceOS · Mr. Motion</small>}
                   {turn.card ? (
                     <StructuredCard card={turn.card} />
                   ) : (
                     turn.role==='user'?<p className="voice-user-turn">{turn.text}</p>:<section className="ai-conversation-card"><header><span className="ai-reply-icon">✦</span> Mr. Motion</header>{turn.text.split(/\n\s*\n/).filter(Boolean).map((paragraph,i)=><p key={i}>{readableDates(paragraph,context.profile.timezone)}</p>)}</section>
                   )}
+                  <time className="chat-timestamp" dateTime={turn.at===undefined?undefined:new Date(turn.at).toISOString()}>{chatTime(turn.at,context.profile.timezone)}</time>
                 </div>
               ))
             ) : (
@@ -656,7 +660,7 @@ export function VoiceExperience({
                 className="secondary"
                 onClick={() => {
                   setResponse(null);
-                  setHistory(prev => [...prev.slice(-39), { role: 'assistant', text: 'Cancelled. Nothing was changed.' }]);
+                  setHistory(prev => [...prev.slice(-39), { role: 'assistant', text: 'Cancelled. Nothing was changed.',at:Date.now() }]);
                 }}
               >
                 Cancel
@@ -673,7 +677,7 @@ export function VoiceExperience({
                 className="secondary"
                 onClick={() => {
                   setResponse(prev => (prev ? { ...prev, schedule: undefined } : null));
-                  setHistory(prev => [...prev.slice(-39), { role: 'assistant', text: 'Left unchanged for now. You can approve it anytime from the calendar.' }]);
+                  setHistory(prev => [...prev.slice(-39), { role: 'assistant', text: 'Left unchanged for now. You can approve it anytime from the calendar.',at:Date.now() }]);
                 }}
               >
                 Keep current
