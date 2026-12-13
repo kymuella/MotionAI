@@ -43,6 +43,7 @@ export async function sendVoiceCommand(input: { text: string; sessionId?: string
 }
 // Typed service object shared by frontend and voice adapter. Implementations stay server-side.
 export const services: ApplicationServices = {
+  saveEventNotes:input=>callService('saveEventNotes',input),
   editCalendarEvent:input=>callService('editCalendarEvent',input),
   addCommitment: input=>callService("addCommitment",input),
   updateSemester: i=>callService("updateSemester",i), listSemesters: i=>callService("listSemesters",i), createSemester: i=>callService("createSemester",i),selectSemester: i=>callService("selectSemester",i),saveCourse:i=>callService("saveCourse",i),saveAssessment:i=>callService("saveAssessment",i),saveDocument:i=>callService("saveDocument",i),removeDocument:i=>callService("removeDocument",i),

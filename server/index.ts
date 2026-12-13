@@ -11,11 +11,13 @@ import { ToolError } from './features/accountability/voiceos/tools';
 import { syllabusBridge } from './features/accountability/voiceos/syllabusBridge';
 import {mountMcpEndpoint} from './features/accountability/voiceos/httpEndpoint';
 import type { ServiceName } from '../shared/services';
+import {calendarConnections} from './core/calendarConnections';
 
 const store = await openStore();
 
 const app = express();
 app.use(express.json({ limit: '15mb' }));
+app.use('/api/calendar',calendarConnections(store));
 mountMcpEndpoint(app);
 app.use('/api/voice/syllabus', syllabusBridge(store));
 app.get('/api/health', (_req, res) => res.json({ ok: true, mode: 'engine', voice: 'mcp' }));

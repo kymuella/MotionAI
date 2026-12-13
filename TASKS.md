@@ -75,3 +75,7 @@ Latest main frontend plus remote feature/engine eb50ca2 are integrated with exis
 - Cursor calendar edits: Daily/Weekly drag, resize, empty-slot placement and event form; Month event editor; shared revision-checked service using the existing engine and approval path.
 - VoiceOS calendar editing: additive edit_calendar_event tool; exact proposals, confirmation, stale protection and browser dictation study phrases. Reconnect to refresh tool discovery.
 - Narration: saved device voice/speed choices, speech-friendly text, and separate Ctrl+Alt Agent Mode hint/key feedback. No paid speech provider added.
+
+- Consolidated Mr. Motion into the top assistant; kept confirmation/approval flows; Dictation-only narration with Female/Male Google choices.
+- Added revision-checked event notes, including historical sessions, without rewriting history.
+- Added Google/Outlook OAuth and one-way incremental export with permissions, server-only tokens, CSRF/PKCE/state checks, disconnect and .ics snapshots. Live account verification blocked on provider app credentials; see CALENDAR_SETUP.md.

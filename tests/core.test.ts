@@ -8,6 +8,61 @@ import { createServices } from '../server/core/services';
 import { schemas } from '../server/core/validation';
 import {localEventTime,calendarTimestamp} from '../shared/calendarTime';
 
+test('event notes persist independently of schedule history and export valid calendar snapshots',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'motion-notes-'));
+ try{
+  const path=join(dir,'db.json'),store=await openStore(path),services=createServices(store),before=store.read();
+  const notes='Review integrals, chapters 3; 4\nBring notes '+ 'é'.repeat(100);
+  await services.saveEventNotes({kind:'study',id:'past-calculus',notes,expectedRevision:before.revision});
+  assert.equal(store.read().eventNotes?.['study:past-calculus'],notes);assert.deepEqual(store.read().sessions,before.sessions);assert.deepEqual(store.read().logs,before.logs);
+  await assert.rejects(services.saveEventNotes({kind:'study',id:'past-calculus',notes:'stale',expectedRevision:before.revision}),/Calendar changed/);
+  assert.equal(schemas.saveEventNotes.safeParse({kind:'study',id:'x',notes:'x'.repeat(4001),expectedRevision:0}).success,false);
+  await services.saveEventNotes({kind:'commitment',id:'seminar',notes,expectedRevision:store.read().revision});
+  assert.equal((await openStore(path)).read().eventNotes?.['commitment:seminar'],notes);
+  const {calendarICS,calendarEvents}=await import('../server/core/calendarExport');const ics=calendarICS(store.read());
+  assert.match(ics,/BEGIN:VCALENDAR/);assert.match(ics,/DESCRIPTION:Review integrals\\, chapters 3\\; 4\\n/);assert.ok(ics.split('\r\n').every(line=>Buffer.byteLength(line)<=75));assert.ok(calendarEvents(store.read()).every(e=>e.key!=='study:future-calculus'),'flexible tasks are never assigned invented external times');
+  assert.equal(calendarEvents(store.read()).find(e=>e.key==='commitment:seminar')!.notes,notes);
+ }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test('calendar consent binds session, state and PKCE; sync updates only owned events and disconnects cleanly',async()=>{
+ const {default:express}=await import('express');const {calendarConnections}=await import('../server/core/calendarConnections');
+ const dir=await mkdtemp(join(tmpdir(),'motion-oauth-'));const keys=['PUBLIC_APP_URL','GOOGLE_CALENDAR_CLIENT_ID','GOOGLE_CALENDAR_CLIENT_SECRET','OUTLOOK_CALENDAR_CLIENT_ID','OUTLOOK_CALENDAR_CLIENT_SECRET'];const saved=Object.fromEntries(keys.map(k=>[k,process.env[k]]));
+ const store=await openStore(join(dir,'db.json'));const calls:{url:string;method:string;body:Record<string,unknown>}[]=[];
+ const providerFetch=(async(url:Parameters<typeof fetch>[0],init?:RequestInit)=>{
+  const target=String(url);if(target.includes('oauth2.googleapis.com/token')||target.includes('login.microsoftonline.com')){const form=new URLSearchParams(String(init?.body));assert.ok(form.get('code_verifier'));assert.equal(form.get('client_secret'),'test-only-secret');return Response.json({access_token:'test-only-access',refresh_token:'test-only-refresh',expires_in:3600});}
+  const body=init?.body?JSON.parse(String(init.body)):{};calls.push({url:target,method:init?.method||'GET',body});
+  if(target.endsWith('/calendars'))return Response.json({id:'owned-calendar'});
+  if(init?.method==='DELETE')return new Response(null,{status:204});
+  return Response.json({id:body.id||(init?.method==='POST'?`outlook-event-${calls.length}`:target.split('/').at(-1))});
+ }) as typeof fetch;
+ const app=express();app.use(express.json());app.use('/api/calendar',calendarConnections(store,providerFetch));app.use((err:Error,_req:unknown,res:import('express').Response,_next:unknown)=>res.status(400).json({error:{message:err.message}}));
+ const server=app.listen(0,'127.0.0.1');await new Promise<void>(resolve=>server.once('listening',resolve));const base=`http://127.0.0.1:${(server.address() as {port:number}).port}`;
+ process.env.PUBLIC_APP_URL=base;process.env.GOOGLE_CALENDAR_CLIENT_ID='test-only-client';process.env.GOOGLE_CALENDAR_CLIENT_SECRET='test-only-secret';delete process.env.OUTLOOK_CALENDAR_CLIENT_ID;delete process.env.OUTLOOK_CALENDAR_CLIENT_SECRET;
+ let cookie='';
+ const post=(path:string,body:unknown,origin=base)=>fetch(base+'/api/calendar/'+path,{method:'POST',headers:{Origin:origin,Cookie:cookie,'Content-Type':'application/json'},body:JSON.stringify(body)});
+ try{
+  const status=await (await fetch(base+'/api/calendar/status')).json();assert.equal(status.providers[0].configured,true);assert.equal(status.providers[1].configured,false);
+  assert.equal((await post('connect',{provider:'google',semesterId:store.read().semester.id},'https://other.example')).status,400);
+  const connect=await post('connect',{provider:'google',semesterId:store.read().semester.id});cookie=connect.headers.get('set-cookie')!.split(';')[0];assert.match(connect.headers.get('set-cookie')!,/HttpOnly/);
+  const url=new URL((await connect.json()).url);assert.equal(url.hostname,'accounts.google.com');assert.equal(url.searchParams.get('code_challenge_method'),'S256');assert.match(url.searchParams.get('scope')!,/calendar.app.created/);
+  const callback=base+'/api/calendar/callback/google?code=test-code&state=';
+  const bad=await fetch(callback+'wrong',{headers:{Cookie:cookie},redirect:'manual'});assert.match(bad.headers.get('location')!,/permission_failed/);
+  const callbackOK=await fetch(callback+url.searchParams.get('state'),{headers:{Cookie:cookie},redirect:'manual'});assert.match(callbackOK.headers.get('location')!,/calendar=connected/);
+  const again=await fetch(callback+url.searchParams.get('state'),{headers:{Cookie:cookie},redirect:'manual'});assert.match(again.headers.get('location')!,/permission_failed/,'OAuth states cannot be replayed');
+  const body={provider:'google',semesterId:store.read().semester.id};assert.equal((await post('sync',body)).status,200);const count=calls.length;await post('sync',body);assert.equal(calls.length,count,'unchanged context does not duplicate provider events');
+  const services=createServices(store);await services.saveEventNotes({kind:'commitment',id:'seminar',notes:'Review before meeting',expectedRevision:store.read().revision});await post('sync',body);assert.ok(calls.some(c=>c.method==='PATCH'&&c.body.description==='Review before meeting'));
+  await store.mutate(s=>{s.sessions=s.sessions.filter(x=>x.id!=='today-calculus');});await post('sync',body);assert.ok(calls.some(c=>c.method==='DELETE'&&c.url.includes('owned-calendar')));
+  const statusText=await (await fetch(base+'/api/calendar/status',{headers:{Cookie:cookie}})).text();assert.ok(!/test-only-access|test-only-refresh|test-only-secret/.test(statusText),'provider credentials never reach the browser');
+  process.env.OUTLOOK_CALENDAR_CLIENT_ID='test-only-outlook-client';process.env.OUTLOOK_CALENDAR_CLIENT_SECRET='test-only-secret';
+  const microsoft=await post('connect',{provider:'outlook',semesterId:store.read().semester.id});const microsoftURL=new URL((await microsoft.json()).url);assert.equal(microsoftURL.hostname,'login.microsoftonline.com');assert.match(microsoftURL.searchParams.get('scope')!,/Calendars.ReadWrite/);
+  await fetch(base+'/api/calendar/callback/outlook?code=test-code&state='+microsoftURL.searchParams.get('state'),{headers:{Cookie:cookie},redirect:'manual'});
+  assert.equal((await post('sync',{...body,provider:'outlook'})).status,200);assert.ok(calls.some(c=>c.url.startsWith('https://graph.microsoft.com/')&&c.body.isAllDay===true&&c.body.subject));
+  assert.ok(calls.some(c=>c.url.startsWith('https://graph.microsoft.com/')&&(c.body.body as {content?:string})?.content==='Review before meeting'));
+  assert.equal((await post('disconnect',{provider:'google'})).status,200);assert.equal((await post('sync',body)).status,400);
+ }finally{await new Promise<void>(resolve=>server.close(()=>resolve()));for(const k of keys){if(saved[k]===undefined)delete process.env[k];else process.env[k]=saved[k];}await rm(dir,{recursive:true,force:true});}
+});
+
 test('calendar placement previews exact edits, validates conflicts, protects history and persists after approval',async()=>{
  const dir=await mkdtemp(join(tmpdir(),'motion-calendar-'));
  try{
@@ -74,8 +129,8 @@ test('all fourteen contracts are wired and callable; inputs reject invalid value
   const directory=await mkdtemp(join(tmpdir(),'motion-contract-'));
   try {
     const services=createServices(await openStore(join(directory,'db.json')));
-    assert.equal(Object.keys(services).length,24);
-    assert.equal(Object.keys(schemas).length,24);
+    assert.equal(Object.keys(services).length,25);
+    assert.equal(Object.keys(schemas).length,25);
     const context=await services.getStudentContext({});
     assert.equal(context.courses.length,4);
     assert.equal((await services.getSchedule({start:context.today,end:context.today})).sessions.length,4);

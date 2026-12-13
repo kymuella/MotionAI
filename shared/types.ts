@@ -26,4 +26,4 @@ export interface SyllabusDraft { courseName: string | null; courseCode: string |
 export interface SyllabusResult { course: Course; assessments: Assessment[]; source: 'mock' | 'ai'; warnings: string[]; draft?: SyllabusDraft }
 export interface Semester { id: string; label: string; start: LocalDate; end: LocalDate }
 export interface CourseDocument { id: string; courseId: string; title: string; filename: string; size: number; uploadedAt: Timestamp }
-export interface WorkspaceContext { semester: Semester; documents: CourseDocument[] }
+export interface WorkspaceContext { semester: Semester; documents: CourseDocument[]; eventNotes?:Record<string,string> }

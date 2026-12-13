@@ -213,11 +213,11 @@ export function HourlyCalendar({ s, days, onEdit }: { s: StudentContext; days: s
                     className={`positioned-event ${isFixed ? 'event-fixed' : 'event-adaptive'} ${isAssessment ? 'event-assessment' : ''} tier-${tier} state-${state}`}
                     key={`${x.kind}-${x.id}`}
                     draggable={!!(editable&&singleDay)}
-                    tabIndex={editable?0:undefined}
-                    role={editable?'button':undefined}
-                    aria-label={editable?`Edit ${x.title} on ${day}`:undefined}
-                    onClick={()=>{if(editable)onEdit(eventDraft(s,kind,x.id));}}
-                    onKeyDown={e=>{if(editable&&(e.key==='Enter'||e.key===' ')){e.preventDefault();onEdit(eventDraft(s,kind,x.id));}}}
+                    tabIndex={0}
+                    role="button"
+                    aria-label={`Edit ${x.title} on ${day}`}
+                    onClick={()=>onEdit(eventDraft(s,kind,x.id))}
+                    onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onEdit(eventDraft(s,kind,x.id));}}}
                     onDragStart={e=>{if(!editable||!singleDay){e.preventDefault();return;}e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('application/motion-event',JSON.stringify({kind,id:x.id,duration:x.end-x.start,offset:e.clientY-e.currentTarget.getBoundingClientRect().top}));}}
                     onDragEnd={()=>setDrop(null)}
                     style={{

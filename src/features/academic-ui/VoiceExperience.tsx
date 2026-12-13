@@ -186,7 +186,7 @@ export function VoiceExperience({
   const shortcutLatch=useRef(false);
   const autoSendCancelled=useRef(false);
   const [editorOpen, setEditorOpen] = useState(false);
-  const [responseOpen, setResponseOpen] = useState(false);
+  const [agentMode,setAgentMode]=useState(false);
   const [processing, setProcessing] = useState(false);
   const [rescheduling, setRescheduling] = useState(false);
   const memoryKey = `motion-conversation:${context.profile.id}:${context.semester.id}`;
@@ -205,9 +205,9 @@ export function VoiceExperience({
   const [spokenReplies,setSpokenReplies]=useState(()=>{try{return localStorage.getItem('motion-spoken-replies')!=='off';}catch{return true;}});
   const [speechError,setSpeechError]=useState('');
   const [voices,setVoices]=useState<SpeechSynthesisVoice[]>([]);
-  const [voiceURI,setVoiceURI]=useState(()=>{try{return localStorage.getItem('motion-reply-voice')||'';}catch{return '';}});
+  const [voiceURI,setVoiceURI]=useState(()=>{try{return (/^(male|Google UK English Male)$/i.test(localStorage.getItem('motion-reply-voice')||'')?'male':'female');}catch{return '';}});
   const [speechRate,setSpeechRate]=useState(()=>{try{const n=Number(localStorage.getItem('motion-reply-speed'));return n>=0.8&&n<=1.2?n:0.96;}catch{return 0.96;}});
-  const selectedVoice=voices.find(v=>v.voiceURI===voiceURI)||voices.find(v=>/natural|neural|online|google/i.test(v.name))||voices.find(v=>v.default)||voices[0];
+  const selectedVoice=voices.find(v=>v.name===(voiceURI==='male'?'Google UK English Male':'Google US English'));
   const narrator=useMemo(()=>typeof window!=='undefined'&&'speechSynthesis' in window&&'SpeechSynthesisUtterance' in window
     ?createReplyNarrator(window.speechSynthesis,text=>new SpeechSynthesisUtterance(text),setSpeaking,()=>setSpeechError('Audio unavailable. Tap Read reply to retry.')):null,[]);
   useEffect(()=>()=>narrator?.stop(),[narrator]);
@@ -282,7 +282,7 @@ export function VoiceExperience({
     narrator?.stop();
     dictationAutoSend.cancel();
     autoSendCancelled.current=false;
-    endRecording();setInputMode('voiceos');setEditorOpen(true);
+    endRecording();setAgentMode(false);setInputMode('voiceos');setEditorOpen(true);
     if(clear){setText('');setSentText('');}
     if(!active)onOpen?.();
     setStatus('Ready for VoiceOS');
@@ -294,7 +294,7 @@ export function VoiceExperience({
     function releaseShortcut(){if(shortcutLatch.current)dictationAutoSend.release();shortcutLatch.current=false;setShortcutHeld(false);}
     function down(event:KeyboardEvent){
       setModifiers({ctrl:event.ctrlKey,shift:event.shiftKey,alt:event.altKey});
-      if((event.key==='Control'||event.key==='Alt')&&event.ctrlKey&&event.altKey&&!event.shiftKey&&!event.repeat){narrator?.stop();if(!active)onOpen?.();}
+      if((event.key==='Control'||event.key==='Alt')&&event.ctrlKey&&event.altKey&&!event.shiftKey&&!event.repeat){narrator?.stop();endRecording();setAgentMode(true);setEditorOpen(true);if(!active)onOpen?.();}
       if(event.key==='Escape'){narrator?.stop();autoSendCancelled.current=true;dictationAutoSend.cancel();shortcutLatch.current=false;setShortcutHeld(false);return;}
       if(!isVoiceOSShortcut(event)||shortcutLatch.current||processingRef.current||busy)return;
       // Dictation into course/settings fields must keep its original target.
@@ -314,7 +314,7 @@ export function VoiceExperience({
     narrator?.stop();
     endRecording();
     dictationAutoSend.cancel();
-    setInputMode('browser');setShortcutHeld(false);
+    setAgentMode(false);setInputMode('browser');setShortcutHeld(false);
     setSentText('');
     setText('');
     setEditorOpen(true);
@@ -372,7 +372,7 @@ export function VoiceExperience({
     processingRef.current = true;
     setProcessing(true);
     setError('');
-    setResponseOpen(true);
+    setEditorOpen(true);
     try {
       const result = await sendVoiceCommand({ text: command, sessionId: conversationId.current });
       if (!alive.current) return;
@@ -398,7 +398,7 @@ export function VoiceExperience({
     setProcessing(true);
     setRescheduling(true);
     setError('');
-    setResponseOpen(true);
+    setEditorOpen(true);
     try {
       let result: VoiceCommandResult | null = null;
       await new Promise<void>((resolve, reject) => {
@@ -441,7 +441,7 @@ export function VoiceExperience({
 
   function received(result: VoiceCommandResult) {
     setSpeechError('');
-    if(spokenReplies)narrator?.speak(result.reply,selectedVoice,speechRate);
+    if(spokenReplies&&!agentMode&&selectedVoice)narrator?.speak(result.reply,selectedVoice,speechRate);
     if (result.mutated) setCelebrating(true);
     if ((ending.current || sessionEnding) && result.mutated && result.tool === 'submit_check_in') {
       ending.current = false;
@@ -468,12 +468,12 @@ export function VoiceExperience({
       block: 'nearest',
       behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
     });
-  }, [history, processing, responseOpen]);
+  }, [history, processing, editorOpen]);
 
   useEffect(() => {
     if (processing || busy || !sessionRequest || seenRequest.current === sessionRequest.id) return;
     seenRequest.current = sessionRequest.id;
-    setResponseOpen(true);
+    setEditorOpen(true);
     if (sessionRequest.kind === 'reopen') { setEditorOpen(true); return; }
     if (sessionRequest.kind === 'evening') {
       ending.current = true;
@@ -489,7 +489,7 @@ export function VoiceExperience({
     if (autoDay.current === key) return;
     autoDay.current = key;
     try { if (localStorage.getItem(key)) return; } catch {}
-    setResponseOpen(true);
+    setEditorOpen(true);
     processingRef.current = true;
     setProcessing(true);
     void sendVoiceCommand({ text: 'Morning briefing', sessionId: conversationId.current })
@@ -527,8 +527,17 @@ export function VoiceExperience({
         <div className="voice-window-heading">
           <strong>{inputMode==='voiceos'?'VoiceOS command':'Live transcript'}</strong>
           {inputMode==='voiceos'&&<div className="voiceos-shortcut voiceos-shortcut-inline" aria-label={`Ctrl ${modifiers.ctrl?'pressed':'released'}, Shift ${modifiers.shift?'pressed':'released'}`}><kbd data-pressed={modifiers.ctrl}>Ctrl</kbd><span>+</span><kbd data-pressed={modifiers.shift}>Shift</kbd></div>}
-          <button className="voice-close" aria-label="Close transcript editor" onClick={() => { autoSendCancelled.current=true;dictationAutoSend.cancel();endRecording(); setEditorOpen(false); }}>×</button>
+          <button className="voice-close" aria-label="Close transcript editor" onClick={() => { narrator?.stop();autoSendCancelled.current=true;dictationAutoSend.cancel();endRecording();setEditorOpen(false);onClose(); }}>×</button>
         </div>
+        <div className="assistant-mode-tabs"><button className={!agentMode?'selected':''} aria-pressed={!agentMode} onClick={()=>prepareVoiceOS()}>Dictation Mode</button><button className={agentMode?'selected':''} aria-pressed={agentMode} onClick={()=>{endRecording();narrator?.stop();setAgentMode(true);}}>VoiceOS Agent Mode</button></div>
+        {!agentMode&&<>
+            <div className="voice-narration" aria-label="Browser spoken replies">
+              <button className="text-button" disabled={!narrator||!selectedVoice} aria-pressed={spokenReplies} onClick={()=>{setSpokenReplies(!spokenReplies);if(spokenReplies)narrator?.stop();else{setSpeechError('');narrator?.speak('Spoken replies on.',selectedVoice,speechRate);}}}>Spoken replies {spokenReplies?'on':'off'}</button>
+              {speaking?<button className="text-button" onClick={()=>narrator?.stop()}>Stop speaking</button>:<button className="text-button" disabled={!narrator||!selectedVoice||!response?.reply||processing} onClick={()=>{setSpeechError('');narrator?.speak(response?.reply||'',selectedVoice,speechRate);}}>Read reply</button>}
+              <select aria-label="Reply voice" value={voiceURI} onChange={e=>{narrator?.stop();setVoiceURI(e.target.value);}}><option value="female">Female</option><option value="male">Male</option></select>
+              <select aria-label="Reply speed" value={speechRate} onChange={e=>{narrator?.stop();setSpeechRate(Number(e.target.value));}}><option value={0.85}>Relaxed</option><option value={0.96}>Natural</option><option value={1.1}>Quick</option></select>
+              <small role="status">{!narrator?'Speech unavailable in this browser':speechError||(!selectedVoice?'Selected Google voice unavailable in this browser. Try Chrome.':'Browser voice')}</small>
+            </div>
         <textarea
           ref={transcript}
           aria-label="Command transcript"
@@ -543,26 +552,7 @@ export function VoiceExperience({
           <small id="voice-input-hint" role="status">{processing?'Sending your command…':shortcutHeld?'Shortcut held · VoiceOS text arrives after release.':listening?'Listening · words appear as you speak.':sentText===text.trim()&&sentText?'Sent · hold Ctrl + Shift for a new command.':inputMode==='voiceos'?'VoiceOS inserts text after release · auto-send · Esc cancels.':'Browser speech recognition · review and send.'}</small>
           <button disabled={pending || listening || starting || !text.trim()||text.trim()===sentText} onClick={() => void submit()}>Send</button>
         </div>
-      </section>
-
-      <CompanionDock
-        state={companionState}
-        open={responseOpen}
-        onToggle={() => setResponseOpen(prev => !prev)}
-        bubble={
-          <section hidden={!responseOpen} className="companion-bubble" role="region" aria-label="Mr. Motion response" aria-busy={processing}>
-            <div className="voice-window-heading">
-              <strong>Mr. Motion</strong>
-              <button className="voice-close" aria-label="Close AI response" onClick={() => {narrator?.stop();setResponseOpen(false);}}>×</button>
-            </div>
-            <div className="voice-narration" aria-label="Browser spoken replies">
-              <button className="text-button" disabled={!narrator} aria-pressed={spokenReplies} onClick={()=>{setSpokenReplies(!spokenReplies);if(spokenReplies)narrator?.stop();else{setSpeechError('');narrator?.speak('Spoken replies on.',selectedVoice,speechRate);}}}>Spoken replies {spokenReplies?'on':'off'}</button>
-              {speaking?<button className="text-button" onClick={()=>narrator?.stop()}>Stop speaking</button>:<button className="text-button" disabled={!narrator||!response?.reply||processing} onClick={()=>{setSpeechError('');narrator?.speak(response?.reply||'',selectedVoice,speechRate);}}>Read reply</button>}
-              <select aria-label="Reply voice" value={voiceURI} onChange={e=>{narrator?.stop();setVoiceURI(e.target.value);}}><option value="">Recommended voice</option>{voices.map(v=><option key={v.voiceURI} value={v.voiceURI}>{v.name}</option>)}</select>
-              <select aria-label="Reply speed" value={speechRate} onChange={e=>{narrator?.stop();setSpeechRate(Number(e.target.value));}}><option value={0.85}>Relaxed</option><option value={0.96}>Natural</option><option value={1.1}>Quick</option></select>
-              <small role="status">{!narrator?'Speech unavailable in this browser':speechError||'Browser voice'}</small>
-            </div>
-
+        <section className="top-assistant-response" aria-label="Assistant response" aria-busy={processing}>
           {reminder && (
             <div className="ai-reminder-card" style={{ borderLeftColor: reminder.color }}>
               <div className="ai-card-header">
@@ -641,7 +631,7 @@ export function VoiceExperience({
                 className="secondary"
                 onClick={() => {
                   setResponse(prev => (prev ? { ...prev, schedule: undefined } : null));
-                  setHistory(prev => [...prev.slice(-39), { role: 'assistant', text: 'Left unchanged for now. You can approve it anytime from the sidebar.' }]);
+                  setHistory(prev => [...prev.slice(-39), { role: 'assistant', text: 'Left unchanged for now. You can approve it anytime from the calendar.' }]);
                 }}
               >
                 Keep current
@@ -654,9 +644,14 @@ export function VoiceExperience({
             <button className="text-button" disabled={pending} onClick={() => void submit('Morning briefing')}>Briefing</button>
             <button className="text-button" disabled={pending} onClick={() => void submit("I'm done studying for today.")}>Check-in</button>
           </div>
-          </section>
-        }
-      />
+
+        </section>
+        </>}
+        {agentMode&&<p className="agent-mode-guidance">Hold Ctrl + Alt to speak directly to VoiceOS. VoiceOS handles its own transcript, spoken replies and confirmations. Your calendar updates here automatically.</p>}
+      </section>
+
+      <CompanionDock state={companionState} open={editorOpen} onToggle={()=>{setAgentMode(false);setEditorOpen(true);}} bubble={null}/>
+
 
       <section hidden={!active} className="voice-window voice-recording" aria-label="Recording controls">
         <button className="voice-close recording-close" aria-label="Close recording controls" onClick={() => { autoSendCancelled.current=true;dictationAutoSend.cancel();endRecording(); onClose(); }}>×</button>

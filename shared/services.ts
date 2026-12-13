@@ -19,13 +19,14 @@ export type ServiceName = keyof ApplicationServices;
 export interface CalendarEventEdit {
   kind:'study'|'commitment'|'assessment'; id?:string; title?:string; courseId?:string;
   start:import('./types').Timestamp; end:import('./types').Timestamp;
-  expectedRevision:number; confirmed?:boolean;
+  expectedRevision:number; confirmed?:boolean; notes?:string;
 }
 export interface CalendarEventEditResult {
   event:import('./types').StudySession|import('./types').Commitment|Assessment;
   proposal?:ScheduleChangeProposal;
 }
 export interface ApplicationServices { editCalendarEvent(input:CalendarEventEdit):Promise<CalendarEventEditResult>; }
+export interface ApplicationServices { saveEventNotes(input:{kind:CalendarEventEdit['kind'];id:string;notes:string;expectedRevision:number}):Promise<{notes:string}>; }
 export type ServiceInput<K extends ServiceName> = Parameters<ApplicationServices[K]>[0];
 export type ServiceOutput<K extends ServiceName> = Awaited<ReturnType<ApplicationServices[K]>>;
 
