@@ -57,4 +57,5 @@ app.use((error: unknown, _req: express.Request, res: express.Response, _next: ex
   res.status(code === 'INTERNAL_ERROR' ? 500 : code === 'NOT_FOUND' ? 404 : 400).json({ error: { code, message } });
 });
 const port = Number(process.env.PORT || 3001);
-app.listen(port, '127.0.0.1', () => console.log(`Motion API http://127.0.0.1:${port} (real scheduling engine)`));
+const host = process.env.HOST || (process.env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1');
+app.listen(port, host, () => console.log(`Motion API http://${host}:${port} (real scheduling engine)`));
