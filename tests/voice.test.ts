@@ -1,6 +1,22 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {isVoiceOSShortcut,createDictationAutoSend} from '../src/features/academic-ui/voiceShortcut';
+import {createReplyNarrator} from '../src/features/academic-ui/replyNarration';
+
+test('spoken replies follow audio events, replace old speech, stop safely and report playback failures',()=>{
+ const queue:SpeechSynthesisUtterance[]=[];const states:boolean[]=[];let cancelled=0,failures=0;
+ const narrator=createReplyNarrator({speak:item=>{queue.push(item);},cancel:()=>{cancelled++;}},text=>({text} as SpeechSynthesisUtterance),value=>states.push(value),()=>failures++);
+ narrator.speak('Your Calculus session starts at two.');
+ const first=queue[0];assert.equal(first.text,'Your Calculus session starts at two.');assert.equal(states.at(-1),false);
+ first.onstart?.({} as SpeechSynthesisEvent);assert.equal(states.at(-1),true);
+ narrator.speak('Please confirm the proposed changes.');assert.equal(first.onend,null);assert.equal(first.onerror,null);assert.equal(cancelled,2);
+ const next=queue[1];next.onstart?.({} as SpeechSynthesisEvent);next.onend?.({} as SpeechSynthesisEvent);assert.equal(states.at(-1),false);
+ narrator.speak('Retry');queue[2].onerror?.({} as SpeechSynthesisErrorEvent);assert.equal(failures,1);assert.equal(states.at(-1),false);
+ narrator.speak('Stop me');narrator.stop();assert.equal(queue[3].onstart,null);assert.equal(queue[3].onend,null);assert.equal(states.at(-1),false);
+ narrator.speak('  ');assert.equal(queue.length,4);
+ const blocked=createReplyNarrator({speak:()=>{throw new Error('blocked');},cancel:()=>{}},text=>({text} as SpeechSynthesisUtterance),()=>{},()=>failures++);
+ blocked.speak('Blocked audio');assert.equal(failures,2);
+});
 
 test('VoiceOS shortcut accepts only the fresh Ctrl+Shift modifier chord',()=>{
  const chord={key:'Shift',ctrlKey:true,shiftKey:true,altKey:false,metaKey:false,repeat:false,isComposing:false};

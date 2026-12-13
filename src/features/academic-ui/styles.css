@@ -160,3 +160,4 @@ body{background:#faf9fd}.workspace-shell{min-height:100vh;color:#302d3c}.topbar{
 .voiceos-shortcut-inline kbd{font-size:10px;padding:3px 7px;border-radius:5px;border-bottom-width:2px}
 .voice-transcript .voice-editor-actions small{color:#7c70a4}
 @media(max-width:420px){.voice-transcript .voice-window-heading{font-size:12px;gap:6px}.voiceos-shortcut-inline kbd{font-size:9px;padding:3px 5px}}
+.voice-narration{display:flex;align-items:center;flex-wrap:wrap;gap:4px;border-bottom:1px solid #eeeaf7;padding:4px 0 8px;margin-bottom:8px}.voice-narration .text-button{padding:5px 7px;font-size:10px}.voice-narration [aria-pressed="true"]{background:#f0edfb;color:#6554c7;border-radius:6px}.voice-narration small{font-size:9px;color:#9487aa;margin-left:auto}

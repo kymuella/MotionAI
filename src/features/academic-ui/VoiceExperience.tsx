@@ -5,6 +5,7 @@ import type { SessionRequest } from './StudySession';
 import type { ApplicationServices } from '../../../shared/services';
 import type { StudentContext } from '../../../shared/types';
 import {isVoiceOSShortcut,createDictationAutoSend} from './voiceShortcut';
+import {createReplyNarrator} from './replyNarration';
 
 export interface Recognition {
   continuous: boolean;
@@ -201,6 +202,12 @@ export function VoiceExperience({
   const [error, setError] = useState('');
   const [celebrating, setCelebrating] = useState(false);
   const [speaking, setSpeaking] = useState(false);
+  const [spokenReplies,setSpokenReplies]=useState(()=>{try{return localStorage.getItem('motion-spoken-replies')!=='off';}catch{return true;}});
+  const [speechError,setSpeechError]=useState('');
+  const narrator=useMemo(()=>typeof window!=='undefined'&&'speechSynthesis' in window&&'SpeechSynthesisUtterance' in window
+    ?createReplyNarrator(window.speechSynthesis,text=>new SpeechSynthesisUtterance(text),setSpeaking,()=>setSpeechError('Audio unavailable. Tap Read reply to retry.')):null,[]);
+  useEffect(()=>()=>narrator?.stop(),[narrator]);
+  useEffect(()=>{try{localStorage.setItem('motion-spoken-replies',spokenReplies?'on':'off');}catch{}if(!spokenReplies)narrator?.stop();},[spokenReplies,narrator]);
   const [dismissedKey, setDismissedKey] = useState('');
 
   const seenRequest = useRef(0);
@@ -266,6 +273,7 @@ export function VoiceExperience({
 
   function prepareVoiceOS(clear=false){
     if(processingRef.current||busy)return;
+    narrator?.stop();
     dictationAutoSend.cancel();
     autoSendCancelled.current=false;
     endRecording();setInputMode('voiceos');setEditorOpen(true);
@@ -280,7 +288,7 @@ export function VoiceExperience({
     function releaseShortcut(){if(shortcutLatch.current)dictationAutoSend.release();shortcutLatch.current=false;setShortcutHeld(false);}
     function down(event:KeyboardEvent){
       setModifiers({ctrl:event.ctrlKey,shift:event.shiftKey});
-      if(event.key==='Escape'){autoSendCancelled.current=true;dictationAutoSend.cancel();shortcutLatch.current=false;setShortcutHeld(false);return;}
+      if(event.key==='Escape'){narrator?.stop();autoSendCancelled.current=true;dictationAutoSend.cancel();shortcutLatch.current=false;setShortcutHeld(false);return;}
       if(!isVoiceOSShortcut(event)||shortcutLatch.current||processingRef.current||busy)return;
       // Dictation into course/settings fields must keep its original target.
       const target=event.target;
@@ -296,6 +304,7 @@ export function VoiceExperience({
 
   async function start() {
     if (startingRef.current || recognition.current || processingRef.current) return;
+    narrator?.stop();
     endRecording();
     dictationAutoSend.cancel();
     setInputMode('browser');setShortcutHeld(false);
@@ -351,6 +360,7 @@ export function VoiceExperience({
 
   async function submit(command = text.trim()) {
     if (!command || busy || processingRef.current) return;
+    narrator?.stop();
     dictationAutoSend.cancel();
     processingRef.current = true;
     setProcessing(true);
@@ -376,6 +386,7 @@ export function VoiceExperience({
 
   async function confirmAction(tool: string, args: Record<string, unknown>) {
     if (processingRef.current) return;
+    narrator?.stop();
     processingRef.current = true;
     setProcessing(true);
     setRescheduling(true);
@@ -422,19 +433,14 @@ export function VoiceExperience({
   }, [history, response, memoryKey]);
 
   function received(result: VoiceCommandResult) {
-    setSpeaking(true);
+    setSpeechError('');
+    if(spokenReplies)narrator?.speak(result.reply);
     if (result.mutated) setCelebrating(true);
     if ((ending.current || sessionEnding) && result.mutated && result.tool === 'submit_check_in') {
       ending.current = false;
       onSessionComplete?.();
     }
   }
-
-  useEffect(() => {
-    if (!speaking) return;
-    const timer = setTimeout(() => setSpeaking(false), 2200);
-    return () => clearTimeout(timer);
-  }, [speaking, history]);
 
   useEffect(() => {
     if (!celebrating) return;
@@ -540,7 +546,12 @@ export function VoiceExperience({
           <section hidden={!responseOpen} className="companion-bubble" role="region" aria-label="Mr. Motion response" aria-busy={processing}>
             <div className="voice-window-heading">
               <strong>Mr. Motion</strong>
-              <button className="voice-close" aria-label="Close AI response" onClick={() => setResponseOpen(false)}>×</button>
+              <button className="voice-close" aria-label="Close AI response" onClick={() => {narrator?.stop();setResponseOpen(false);}}>×</button>
+            </div>
+            <div className="voice-narration" aria-label="Browser spoken replies">
+              <button className="text-button" disabled={!narrator} aria-pressed={spokenReplies} onClick={()=>{setSpokenReplies(!spokenReplies);if(spokenReplies)narrator?.stop();else{setSpeechError('');narrator?.speak('Spoken replies on.');}}}>Spoken replies {spokenReplies?'on':'off'}</button>
+              {speaking?<button className="text-button" onClick={()=>narrator?.stop()}>Stop speaking</button>:<button className="text-button" disabled={!narrator||!response?.reply||processing} onClick={()=>{setSpeechError('');narrator?.speak(response?.reply||'');}}>Read reply</button>}
+              <small role="status">{!narrator?'Speech unavailable in this browser':speechError||'Browser voice'}</small>
             </div>
 
           {reminder && (
