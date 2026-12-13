@@ -1,4 +1,5 @@
-# Motion · Adaptive Academic Planner
+<img src="">
+# [Motion · Adaptive Academic Planner](https://motionai-a1p8.onrender.com/)
 
 React + Vite + TypeScript with one Express API, lowdb persistence and TanStack Query. The adaptive academic engine, VoiceOS MCP integration and optional AI syllabus extraction share the same student context.
 
