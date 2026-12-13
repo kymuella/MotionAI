@@ -1,12 +1,28 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import {isVoiceOSShortcut} from '../src/features/academic-ui/voiceShortcut';
+import {isVoiceOSShortcut,createDictationAutoSend} from '../src/features/academic-ui/voiceShortcut';
 
 test('VoiceOS shortcut accepts only the fresh Ctrl+Shift modifier chord',()=>{
  const chord={key:'Shift',ctrlKey:true,shiftKey:true,altKey:false,metaKey:false,repeat:false,isComposing:false};
  assert.equal(isVoiceOSShortcut(chord),true);
  assert.equal(isVoiceOSShortcut({...chord,key:'Control'}),true);
  for(const extra of [{altKey:true},{metaKey:true},{repeat:true},{isComposing:true},{key:'I'},{ctrlKey:false},{shiftKey:false}])assert.equal(isVoiceOSShortcut({...chord,...extra}),false);
+});
+test('VoiceOS auto-send waits for delayed insertion, sends once, and cancels stale dictations',t=>{
+ t.mock.timers.enable({apis:['setTimeout']});const sent:string[]=[];let ready=true;
+ const auto=createDictationAutoSend(text=>{if(!ready)return false;sent.push(text);return true;});
+ auto.update('manual typing');t.mock.timers.tick(1000);assert.deepEqual(sent,[]);
+ auto.arm();auto.release();t.mock.timers.tick(5000);assert.deepEqual(sent,[]);
+ auto.update('Morning');t.mock.timers.tick(599);assert.deepEqual(sent,[]);
+ auto.update('Morning briefing');t.mock.timers.tick(600);assert.deepEqual(sent,['Morning briefing']);
+ auto.release();t.mock.timers.tick(1000);assert.equal(sent.length,1);
+ auto.arm();auto.update('Upcoming deadlines');t.mock.timers.tick(1000);assert.equal(sent.length,1);
+ auto.release();t.mock.timers.tick(600);assert.equal(sent.at(-1),'Upcoming deadlines');
+ auto.arm();auto.release();auto.update('Cancelled command');auto.cancel();t.mock.timers.tick(600);assert.equal(sent.length,2);
+ auto.arm();auto.release();t.mock.timers.tick(20001);auto.update('Stale paste');t.mock.timers.tick(600);assert.equal(sent.length,2);
+ ready=false;auto.arm();auto.release();auto.update('Wait for current request');t.mock.timers.tick(600);assert.equal(sent.length,2);
+ ready=true;t.mock.timers.tick(200);assert.equal(sent.at(-1),'Wait for current request');
+ auto.cancel();
 });
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
