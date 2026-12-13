@@ -63,7 +63,10 @@ test('real stdio and Streamable HTTP MCP transports mutate the real engine throu
   assert.equal(previewEdit.needsConfirmation,true);assert.deepEqual((await context()).commitments,after.commitments);
   await call('edit_calendar_event',{kind:'commitment',id:'work',date:'2026-10-21',startTime:'6 pm',endTime:'8 pm',confirmed:true,expectedRevision:previewEdit.expectedRevision},hosted);
   assert.equal(Date.parse((await context()).commitments.find((x:{id:string})=>x.id==='work').start),Date.parse('2026-10-21T18:00:00-04:00'));
-  const invalidEdit=await hosted.callTool({name:'edit_calendar_event',arguments:{kind:'study',course:'calculus',title:'Impossible study',date:'today',startTime:'3 am',durationMinutes:30}});assert.equal(invalidEdit.isError,true);
+  const outsideEdit=await call('edit_calendar_event',{kind:'study',course:'calculus',title:'Early study',date:'today',startTime:'3 am',durationMinutes:30},hosted);
+  assert.ok(outsideEdit.schedule.proposalId);await call('approve_schedule_change',{proposalId:outsideEdit.schedule.proposalId},hosted);
+  assert.ok((await context()).sessions.some((s:{title:string;manual?:boolean})=>s.title==='Early study'&&s.manual),'manual hours override works over the actual hosted MCP transport');
+  const invalidEdit=await hosted.callTool({name:'edit_calendar_event',arguments:{kind:'study',course:'calculus',title:'Conflicting study',date:'2026-10-21',startTime:'6 pm',durationMinutes:30}});assert.equal(invalidEdit.isError,true);
   http=spawn(process.execPath,['--import','tsx','server/features/accountability/voiceos/httpServer.ts'],{cwd:resolve('.'),env:{...process.env,MCP_PORT:'3012',MOTION_API_URL:base,MOTION_MCP_TOKEN:''},stdio:'pipe'});
   let ready=false;for(let i=0;i<40;i++){try{await fetch('http://127.0.0.1:3012/mcp');ready=true;break;}catch{}await new Promise(r=>setTimeout(r,100));}assert.ok(ready);
   const remote=new Client({name:'motion-url-test',version:'1'});clients.push(remote);await remote.connect(new StreamableHTTPClientTransport(new URL('http://127.0.0.1:3012/mcp')));assert.equal((await remote.listTools()).tools.length,16);const read=await remote.callTool({name:'planner_overview',arguments:{}});assert.equal(read.isError,undefined);

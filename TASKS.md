@@ -81,3 +81,5 @@ Latest main frontend plus remote feature/engine eb50ca2 are integrated with exis
 - Added Google/Outlook OAuth and one-way incremental export with permissions, server-only tokens, CSRF/PKCE/state checks, disconnect and .ics snapshots. Live account verification blocked on provider app credentials; see CALENDAR_SETUP.md.
 
 - Fixed edits in full engine-generated calendars: preserve duration on moves, reflow planned work around exact placements, review additional changes, protect valid manual durations on later replans, and refresh unrelated revisions safely. Verified with real browser dragging/resizing, persistence after reload, and a concurrent unrelated update.
+
+- Fixed explicit study edits outside recurring availability: manual placement overrides usual hours for that event, preserves automatic scheduling limits, and continues protecting exams/commitments/completed work. Added filled-calendar, resize, rest-day and real MCP transport coverage.

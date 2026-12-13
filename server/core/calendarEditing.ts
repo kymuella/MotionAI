@@ -40,9 +40,7 @@ export function calendarEditing(store:Store):Pick<ApplicationServices,'editCalen
       if(!(error instanceof ServiceError)||!/overlap|availability|capacity/i.test(error.message))throw error;
       const blocked=[...state.commitments,...state.assessments.filter(a=>a.start&&a.end),...state.sessions.filter(s=>s.status==='completed'&&s.mode==='timed')].find(e=>'start' in e&&'end' in e&&e.start&&e.end&&Date.parse(e.start)<Date.parse(input.end)&&Date.parse(e.end)>Date.parse(input.start));
       if(blocked)throw new ServiceError('INVALID_INPUT',`That time overlaps "${blocked.title}". Choose another time; fixed events and completed sessions stay in place.`);
-      const weekday=(new Date(`${date}T12:00:00Z`).getUTCDay()+6)%7+1;
-      const windows=state.availability.filter(a=>a.weekday===weekday).map(a=>`${a.startTime}–${a.endTime}`).join(', ')||'none';
-      throw new ServiceError('INVALID_INPUT',`That session does not fit your remaining study availability on ${date} (${windows}). Choose another time or update availability in Settings.`);
+      throw new ServiceError('INVALID_INPUT','That session conflicts with protected study time. Choose another time.');
     }
     let next=state.sessions.filter(s=>s.id!==after.id).concat(after),unscheduledMinutes=0;
     try{validateSchedule(state,next,new Set([date,...(before?[before.date]:[])]));}

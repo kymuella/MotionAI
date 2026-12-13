@@ -28,6 +28,31 @@ test('editing an engine-filled calendar preserves the requested move or extensio
  }finally{await rm(dir,{recursive:true,force:true});}
 });
 
+test('manual moves and extensions override usual hours without expanding automatic scheduling capacity',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'motion-outside-hours-'));
+ try{
+  const path=join(dir,'db.json'),store=await openStore(path),services=createServices(store),before=store.read();
+  const generated=await services.generateSemesterPlan({start:before.today,end:before.semester.end});await services.applyScheduleChanges({proposalId:generated.id,approved:true});
+  const edit=async(start:string,end:string)=>{
+   const result=await services.editCalendarEvent({kind:'study',id:'today-calculus',start,end,expectedRevision:store.read().revision});
+   await services.applyScheduleChanges({proposalId:result.proposal!.id,approved:true});
+  };
+  await edit('2026-10-19T09:00:00-04:00','2026-10-19T10:00:00-04:00');
+  await edit('2026-10-19T19:30:00-04:00','2026-10-19T21:00:00-04:00');
+  let session=store.read().sessions.find(s=>s.id==='today-calculus')!;
+  assert.equal(session.mode==='timed'&&session.end,'2026-10-19T21:00:00-04:00');assert.equal(session.durationMinutes,90);
+  await services.updateAvailability({availability:[]});
+  const pending=store.read().proposals.at(-1)!;if(pending.status==='pending')await services.applyScheduleChanges({proposalId:pending.id,approved:true});
+  session=store.read().sessions.find(s=>s.id==='today-calculus')!;assert.equal(session.mode==='timed'&&session.end,'2026-10-19T21:00:00-04:00');
+  assert.ok(store.read().sessions.filter(s=>s.status==='planned').every(s=>s.manual),'outside placements never provide capacity to generated work');
+  await assert.rejects(edit('2026-10-20T12:00:00-04:00','2026-10-20T13:00:00-04:00'),/overlaps/);
+  await store.mutate(s=>{s.sessions.push({id:'completed-outside',courseId:session.courseId,title:'Already studied',date:before.today,durationMinutes:60,status:'completed',mode:'timed',start:'2026-10-19T09:00:00-04:00',end:'2026-10-19T10:00:00-04:00'});});
+  await assert.rejects(edit('2026-10-19T09:30:00-04:00','2026-10-19T10:30:00-04:00'),/Already studied/);
+  assert.deepEqual(store.read().commitments,before.commitments);assert.deepEqual(store.read().logs,before.logs);
+  assert.deepEqual((await openStore(path)).read().sessions,JSON.parse(JSON.stringify(store.read().sessions)));
+ }finally{await rm(dir,{recursive:true,force:true});}
+});
+
 test('event notes persist independently of schedule history and export valid calendar snapshots',async()=>{
  const dir=await mkdtemp(join(tmpdir(),'motion-notes-'));
  try{
@@ -96,7 +121,10 @@ test('calendar placement previews exact edits, validates conflicts, protects his
   const snapshot=store.read();
   await assert.rejects(edit({start:'2026-10-20T12:00:00-04:00',end:'2026-10-20T13:00:00-04:00'}),/overlap|availability/);
   assert.deepEqual(store.read(),snapshot,'invalid edits roll back atomically');
-  await assert.rejects(edit({start:'2026-10-19T09:00:00-04:00',end:'2026-10-19T10:00:00-04:00'}),/availability/);
+  const outside=await edit({start:'2026-10-19T09:00:00-04:00',end:'2026-10-19T10:00:00-04:00'});
+  await services.applyScheduleChanges({proposalId:outside.proposal!.id,approved:true});
+  assert.equal(store.read().sessions.find(s=>s.id==='today-calculus')!.mode==='timed'&&(store.read().sessions.find(s=>s.id==='today-calculus') as {start:string}).start,'2026-10-19T09:00:00-04:00');
+  assert.deepEqual(store.read().availability,before.availability,'manual placement does not expand recurring availability');
   await assert.rejects(edit({id:'past-calculus'}),/Completed and past/);
   await assert.rejects(edit({expectedRevision:0}),/Calendar changed/);
   const flexible=await edit({id:'future-calculus',start:'2026-10-20T14:00:00-04:00',end:'2026-10-20T15:00:00-04:00'});

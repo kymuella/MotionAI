@@ -58,6 +58,17 @@ function reserve(slots: Slot[], session: StudySession): Slot[] | null {
   return slots; // Flexible minutes are a separate daily capacity reservation.
 }
 
+// An explicitly placed session overrides usual hours for this event only.
+// Subtract its occupied time without adding any outside-hours capacity for
+// automatic scheduling. Fixed events and previously reserved work still win.
+function reservePlacement(slots: Slot[], session: StudySession, state: StudentContext, occupied: StudySession[]): Slot[] | null {
+  if(!session.manual || session.mode!=='timed') return reserve(slots,session);
+  const start=Date.parse(session.start),end=Date.parse(session.end);
+  const blocked=[...state.commitments,...state.assessments,...occupied.filter(s=>s.mode==='timed')];
+  if(end-start!==session.durationMinutes*60000 || blocked.some(e=>'start' in e && 'end' in e && e.start && e.end && Date.parse(e.start)<end && Date.parse(e.end)>start)) return null;
+  return subtract(slots,start,end);
+}
+
 export function priority(state: StudentContext, course: Course, date: string): number {
   const next=state.assessments.filter(a=>a.courseId===course.id && a.gradePercent===null && a.dueDate>=date).sort((a,b)=>a.dueDate.localeCompare(b.dueDate))[0];
   // Each point is explicit: difficulty + confidence deficit + grade gap/10
@@ -74,6 +85,7 @@ export function validateSchedule(state: StudentContext, sessions: StudySession[]
   }
   for(const date of dates) {
     let slots=capacity(state,date); let flexible=0;
+    const occupied=sessions.filter(s=>s.date===date && s.status==='completed');
     for(const s of sessions.filter(s=>s.date===date && s.status==='completed')) {
       if(s.mode==='timed') slots=subtract(slots,Date.parse(s.start),Date.parse(s.end));
       else if(s.status==='completed') flexible+=s.durationMinutes;
@@ -85,9 +97,10 @@ export function validateSchedule(state: StudentContext, sessions: StudySession[]
         if(!a || date>a.dueDate) throw new ServiceError('INVALID_INPUT','Study allocation exceeds its assessment deadline.');
       }
       if(s.mode==='timed' && (localParts(Date.parse(s.start),state.profile.timezone).date!==date || localParts(Date.parse(s.end)-1,state.profile.timezone).date!==date)) throw new ServiceError('INVALID_INPUT','Timed allocation must stay within its local date.');
-      const next=reserve(slots,s);
+      const next=reservePlacement(slots,s,state,occupied);
       if(!next) throw new ServiceError('INVALID_INPUT','Study allocations overlap or exceed availability.');
       slots=next;
+      occupied.push(s);
       if(s.mode==='flexible') flexible+=s.durationMinutes;
     }
     if(flexible>total(slots)) throw new ServiceError('INVALID_INPUT','Flexible allocations exceed remaining capacity.');
@@ -176,7 +189,7 @@ export function allocate(state: StudentContext, requestedStart: string, requeste
       if(!pinned && s.title!=='Catch-up study' && s.durationMinutes>state.profile.preferredSessionMinutes) continue;
       const task=tasks.find(t=>t.courseId===s.courseId && t.start<=date && t.end>=date && (pinned||t.remaining>=s.durationMinutes) && (t.recoveryId ? t.recoveryId===s.id : !recovery.has(s.id)));
       if((!task&&!pinned) || (s.assessmentId && !state.assessments.some(a=>a.id===s.assessmentId && a.dueDate>=date))) continue;
-      let next=reserve(slots,s);
+      let next=reservePlacement(slots,s,state,[...kept,...generated]);
       if(!next&&pinnedSessionIds.has(s.id))throw new ServiceError('INVALID_INPUT','The selected time conflicts with a fixed event or is outside your study availability.');
       if(!next && s.mode==='timed') {
         const duration=s.durationMinutes*60000, old=Date.parse(s.start);
