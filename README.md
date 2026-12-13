@@ -126,3 +126,9 @@ The browser microphone retains a limited deterministic fallback for the common d
 Connect this repository as a Node Web Service on Render, select `main` and the Free plan. Build with `npm ci --include=dev && npm run build`, start with `npm start`, set `NODE_ENV=production`, and use `/api/health` as the health check. `.node-version` selects Node 22. `render.yaml` contains equivalent Blueprint settings. Production listens on `0.0.0.0` and Render's assigned `PORT`; local development continues to use localhost. `HOST` can override the bind address.
 
 This is a shared sample-student demo, not individual authenticated accounts. Local student data and uploads are Git-ignored and are not deployed. Render's free filesystem is ephemeral: edits/uploads can disappear on sleep, restart or redeployment. No provider key is required for the local assistant fallback; optional syllabus AI extraction requires a server-side provider key. Desktop VoiceOS still needs its separate MCP setup. See https://render.com/docs/free for free-tier limits.
+
+## Direct hosted VoiceOS connection
+
+VoiceOS can connect directly to the deployed app using `https://motionai-a1p8.onrender.com/mcp` as its MCP Server URL. Set a private MOTION_MCP_TOKEN in Render and use Bearer <token> in VoiceOS Authorization. Production MCP is disabled until a token is configured. The website root is not an MCP endpoint. The hosted endpoint exposes the same 15 tools and writes through the existing API/Store; no local bridge or running laptop server is needed. Keep VoiceOS desktop signed in and its acting-tool confirmations enabled. This does not embed VoiceOS into the browser microphone.
+
+The optional localhost bridge and stdio commands remain available. Free Render sleep/restarts can drop MCP sessions; reconnect if VoiceOS reports an expired session. Hosted tools use the app's assigned `PORT` for internal API requests unless `MOTION_API_URL` explicitly overrides it.

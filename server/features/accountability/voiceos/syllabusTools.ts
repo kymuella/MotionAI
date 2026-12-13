@@ -2,10 +2,11 @@ import { z } from 'zod';
 import type { ApplicationServices } from '../../../../shared/services';
 import { validatedSchema } from '../../academic/syllabus';
 import type { ToolDefinition } from './tools';
+import {motionApiUrl} from './httpServices';
 
 export function syllabusTools(services: ApplicationServices): ToolDefinition[] {
   async function call(path: string, input: unknown) {
-    const response = await fetch(`${(process.env.MOTION_API_URL || 'http://127.0.0.1:3001').replace(/\/+$/, '')}/api/voice/syllabus/${path}`, {
+    const response = await fetch(`${motionApiUrl().replace(/\/+$/, '')}/api/voice/syllabus/${path}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input), signal: AbortSignal.timeout(15000),
     });
     const body = await response.json();

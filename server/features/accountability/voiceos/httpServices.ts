@@ -5,7 +5,8 @@ import type { ApplicationServices, ServiceInput, ServiceName, ServiceOutput } fr
 
 export class ApiError extends Error { constructor(public code: string, message: string) { super(message); } }
 
-export function createHttpServices(baseUrl = process.env.MOTION_API_URL || 'http://127.0.0.1:3001'): ApplicationServices {
+export const motionApiUrl=()=>process.env.MOTION_API_URL || `http://127.0.0.1:${process.env.PORT || 3001}`;
+export function createHttpServices(baseUrl = motionApiUrl()): ApplicationServices {
   const base = baseUrl.replace(/\/+$/, '');
   let activeSemester = '';
 
