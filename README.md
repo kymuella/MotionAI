@@ -1,6 +1,7 @@
 <p align="center">
-  <img src="assets/banner.png" alt="Motion" width="100%">
+  <img src="images/Motion Banner.png" alt="Motion" width="100%">
 </p>
+
 ## Motion · Adaptive Academic Planner
 
 React + Vite + TypeScript with one Express API, lowdb persistence and TanStack Query. The adaptive academic engine, VoiceOS MCP integration and optional AI syllabus extraction share the same student context.
