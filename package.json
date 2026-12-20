@@ -9,11 +9,11 @@
   "scripts": {
     "dev": "concurrently -k -n api,web \"tsx watch server/index.ts\" \"vite --host 127.0.0.1\"",
     "build": "tsc --noEmit && vite build",
-    "start": "tsx server/index.ts",
+    "start": "node --import tsx server/index.ts",
     "voice:mcp": "tsx server/features/accountability/voiceos/server.ts",
     "voice:mcp:http": "tsx server/features/accountability/voiceos/httpServer.ts",
     "voice:verify": "tsx server/features/accountability/voiceos/verify.ts",
-    "test": "tsx --test tests/core.test.ts tests/voice.test.ts tests/voice.transport.test.ts"
+    "test": "node --import tsx --test tests/core.test.ts tests/import-review.test.ts tests/voice.test.ts tests/voice.transport.test.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
@@ -21,6 +21,7 @@
     "express": "5.1.0",
     "lowdb": "7.0.1",
     "pdf-parse": "2.4.5",
+    "pdfjs-dist": "5.4.296",
     "react": "19.2.0",
     "react-dom": "19.2.0",
     "zod": "4.6.7"

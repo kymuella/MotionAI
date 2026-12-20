@@ -97,3 +97,7 @@ Dictation narration now defaults to short plan/calendar summaries while full car
 - Replaced fixed demo today with live timezone date/time and midnight-safe proposal revisions; preserved historical sessions/logs/deadlines. Added full-month chat dates and live calendar clock. Added reply_in_motion so the VoiceOS agent can send its own natural reply and concise spoken summary into the website without an additional AI provider key.
 
 UI polish: timestamped Mr. Motion messages with local-day separators; one temporary shared save status; calendar refresh no longer waits on the semester list; popup-following companion; optional quiet synthesized interface sounds; truncated event note previews and reduced-motion-aware transitions. Production build, type checking and 49 automated tests passed.
+
+## Import regression checks
+
+Run `npm test` for multi-page PDF tables, incomplete dates, concurrent retries, scope mismatches, file cleanup, course icons and restart persistence. In the browser, import a sample PDF and review extracted fields before saving. Reopen Documents, edit the icon and refresh. Verify that the sticky week and deadline rows align with all seven day tracks after resizing and scrolling.

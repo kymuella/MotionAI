@@ -8,11 +8,18 @@ React + Vite + TypeScript with one Express API, lowdb persistence and TanStack Q
 
 See the project here: https://motionai-a1p8.onrender.com/
 
-## Current synchronization handoff (November 28, 2026)
+## Import a syllabus
+
+Choose **Courses → Import syllabus** and select or drop one PDF (up to 10 MB and 100 pages). Motion reads the file on the application server without an AI key. Check the source text beside each assessment, correct or exclude flagged items and select **Confirm & save course**. Choose an existing course to keep its grades and goals. For scanned files, enter the details manually or upload a searchable copy. The optional VoiceOS and OpenAI readers send extracted text to the chosen provider.
+
+The course, included deadlines, study goal for a new course and original PDF are saved together. Find the PDF under **Courses → Documents**. Use **Preview study plan** to review future sessions. Choose a course icon during import or under **Edit course**.
+
+The public demo is shared. Use sample files there. For lasting storage, keep both the database and upload directory on persistent storage. Free Render storage can reset on restart or deployment.
+
+## Historical handoff (November 28, 2026)
 
 The latest main frontend and Developer B's `eb50ca2` engine/syllabus contributions are integrated. Read [INTEGRATION_HANDOFF.md](INTEGRATION_HANDOFF.md) for full Git ancestry, changes, test evidence, live verification limits and exact continuation steps. This section supersedes older 13-tool/OpenAI-only setup descriptions below.
 
-There are now **15 MCP tools**. Syllabus upload defaults to **Prepare for VoiceOS**: local PDF parsing ? desktop Agent Mode interpretation ? staged review in the form ? Confirm & save course ? Generate & approve semester plan. No separate OpenAI key is required for this route; the existing optional OpenAI extraction service remains available. Parsed text is shared with VoiceOS when its agent reads the pending upload. Previews expire after 30 minutes or API restart. Scanned PDFs require OCR and are rejected with a useful error.
 
 Windows launch/restart from this repository: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-local.ps1`. Open http://127.0.0.1:5173. In **VoiceOS ? Apps ? Custom ? Create**, paste `http://127.0.0.1:3002/mcp` and Generate; expect 15 tools. Use desktop Agent Mode, not the web microphone. Opening the MCP URL in a browser can return ?Initialize a new MCP session first?; that is not a VoiceOS connection test.
 
