@@ -2,7 +2,9 @@ export type ID = string;
 export type LocalDate = string; // YYYY-MM-DD in StudentProfile.timezone
 export type Timestamp = string; // ISO 8601 with offset
 export interface StudentProfile { id: ID; name: string; timezone: string; semesterStart: LocalDate; semesterEnd: LocalDate; preferredSessionMinutes: number; studyPreference: 'morning' | 'afternoon' | 'evening' }
-export interface Course { id: ID; code: string; name: string; color: string; difficulty: number; confidence: number; currentGrade: number; targetGrade: number }
+export const courseIcons = ['auto','book','math','code','atom','idea','briefcase','flask','leaf','heart','globe','music','palette','cap','progress','bolt','scale','languages'] as const;
+export type CourseIconId = (typeof courseIcons)[number];
+export interface Course { id: ID; icon?: CourseIconId; code: string; name: string; color: string; difficulty: number; confidence: number; currentGrade: number; targetGrade: number }
 export interface Assessment { id: ID; courseId: ID; title: string; dueDate: LocalDate; start?: Timestamp; end?: Timestamp; weightPercent: number; gradePercent: number | null }
 export interface AcademicGoal { id: ID; courseId: ID; targetGrade: number; weeklyMinutes: number }
 export interface Availability { id: ID; weekday: number; startTime: string; endTime: string } // Monday=1, Sunday=7; HH:mm
@@ -20,10 +22,19 @@ export interface Schedule { sessions: StudySession[]; commitments: Commitment[];
 export interface StudyReport { sessionId: ID; actualMinutes: number; status: 'completed' | 'missed'; confidence?: number }
 export interface CheckInInput { date: LocalDate; confidence: Record<ID, number>; note: string; reports: StudyReport[] }
 export interface CheckInResult { checkIn: DailyCheckIn; proposal: ScheduleChangeProposal }
-export interface SyllabusImport { filename: string; pdfBase64: string }
-export interface SyllabusDraft { courseName: string | null; courseCode: string | null; assessments: { title: string; dueDate: LocalDate | null; weightPercent: number | null }[]; warnings: string[] }
-// Preview only. Legacy assessments contains complete rows; draft retains incomplete rows for review.
-export interface SyllabusResult { course: Course; assessments: Assessment[]; source: 'mock' | 'ai'; warnings: string[]; draft?: SyllabusDraft }
+export type SyllabusReview = {
+  semesterId: ID; requestId: string; existingCourseId?: ID;
+  course: Pick<Course, 'name'|'code'|'color'|'icon'>;
+  assessments: Pick<Assessment, 'title'|'dueDate'|'weightPercent'>[];
+};
+// Existing clients get the original AI preview. Only an explicitly reviewed submission writes data.
+export type SyllabusImport = { filename: string; pdfBase64: string } & (
+  { mode?: 'local'|'ai' } | { mode: 'confirm'; review: SyllabusReview }
+);
+export interface SourceEvidence { page: number; text: string; box?: {x:number;y:number;width:number;height:number}; heading?:string; method: 'row'|'table'|'paragraph'|'manual'; locator?:string }
+export interface SyllabusDraft { courseName: string | null; courseCode: string | null; assessments: { title: string; dueDate: LocalDate | null; weightPercent: number | null; evidence?: SourceEvidence[] }[]; warnings: string[] }
+// Preview drafts retain incomplete rows. Confirmations return only the records added to the course.
+export interface SyllabusResult { course: Course; assessments: Assessment[]; source: 'mock' | 'ai' | 'local' | 'confirmed'; warnings: string[]; draft?: SyllabusDraft }
 export interface Semester { id: string; label: string; start: LocalDate; end: LocalDate }
 export interface CourseDocument { id: string; courseId: string; title: string; filename: string; size: number; uploadedAt: Timestamp }
 export interface WorkspaceContext { semester: Semester; documents: CourseDocument[]; eventNotes?:Record<string,string> }

@@ -34,7 +34,7 @@ export interface ApplicationServices {
   listSemesters(input: Record<string, never>): Promise<import('./types').Semester[]>;
   createSemester(input: {label:string;start:string;end:string}): Promise<import('./types').Semester>;
   selectSemester(input: {id:string}): Promise<StudentContext>;
-  saveCourse(input: {id?:string;code:string;name:string;color:string;difficulty:number;confidence:number;targetGrade:number;currentGrade?:number}): Promise<import('./types').Course>;
+  saveCourse(input: {id?:string;icon?:import('./types').CourseIconId;code:string;name:string;color:string;difficulty:number;confidence:number;targetGrade:number;currentGrade?:number}): Promise<import('./types').Course>;
   saveAssessment(input: {id?:string;courseId:string;title:string;dueDate:string;weightPercent:number}): Promise<Assessment>;
   saveDocument(input: {id?:string;courseId:string;title:string;filename?:string;base64?:string}): Promise<import('./types').CourseDocument>;
   removeDocument(input: {id:string}): Promise<{removed:boolean}>;
