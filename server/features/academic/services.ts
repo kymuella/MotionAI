@@ -7,6 +7,8 @@ import { requireRecord, ServiceError } from '../../core/errors';
 
 import { allocate, validateSchedule } from './engine';
 import { importSyllabus } from './syllabus';
+import { localPreview } from './localSyllabus';
+import { confirmSyllabus } from './confirmSyllabus';
 
 function minor(changes: ScheduleChange[], today: string): boolean {
   if (!changes.length) return true;
@@ -82,6 +84,8 @@ export function apply(state: StudentContext, proposalId: string, approved: boole
 }export function academicServices(store: Store): Pick<ApplicationServices, 'importSyllabus' | 'generateSemesterPlan' | 'getSchedule' | 'recordGrade' | 'updateAcademicGoal' | 'previewScheduleChanges' | 'applyScheduleChanges' | 'getAcademicProgress'> {
   return {
     async importSyllabus(input) {
+      if (input.mode === 'confirm') return confirmSyllabus(store, input);
+      if (input.mode === 'local') return localPreview(input, store.read());
       return importSyllabus(input, store.read());
     },
     generateSemesterPlan: ({ start, end }) => store.mutate(state => {
