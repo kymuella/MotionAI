@@ -1,0 +1,271 @@
+dialog.assistant-panel {
+  width: min(620px, calc(100% - 24px));
+  padding: 22px;
+  max-height: 94dvh;
+}
+.assistant-panel h2,
+.suggestions,
+.composer,
+.voice-narration,
+.voice-response-actions,
+.ai-briefing-stats,
+.ai-focus-row,
+.voice-footer,
+.ai-card-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.assistant-panel h2 svg {
+  color: var(--primary);
+}
+.assistant-panel .segments {
+  margin: 14px 0;
+}
+.assistant-panel .top-assistant-response {
+  font-size: 14px;
+}
+.voice-response-content {
+  height: clamp(182px, 44dvh, 520px);
+  overscroll-behavior: contain;
+  overflow: auto;
+  scrollbar-width: thin;
+  scroll-padding: 8px;
+  padding: 0 6px 0 0;
+}
+.voice-response-content:has(> .voice-reply:only-of-type):not(:has(.ai-reminder-card)) {
+  display: grid;
+  place-items: center;
+  text-align: center;
+  height: 24dvh;
+}
+.voice-reply {
+  max-width: 340px;
+  font-size: 16px;
+}
+.suggestions,
+.voice-narration,
+.voice-response-actions,
+.ai-card-header {
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0;
+}
+.ai-card-header {
+  justify-content: space-between;
+}
+.voice-narration select {
+  width: auto;
+  font-size: 12px;
+}
+.voice-narration button[aria-pressed='true'] {
+  background: var(--soft);
+}
+.voice-narration .text-button {
+  padding: 3px 6px;
+}
+.assistant-panel details {
+  margin: 10px 0 0;
+}
+.assistant-panel summary {
+  font-size: 12px;
+  color: var(--muted);
+}
+.assistant-panel .composer {
+  padding: 6px;
+  border: 1px solid var(--control);
+  border-radius: 14px;
+  gap: 3px;
+}
+.composer textarea {
+  outline: 0;
+  border: 0;
+  min-height: 46px;
+  margin: 0;
+  padding: 6px;
+  resize: vertical;
+  max-height: 140px;
+}
+.recording-stop {
+  background: var(--bad);
+  height: 14px;
+  width: 14px;
+  border-radius: 3px;
+}
+.voice-footer {
+  margin-top: 8px;
+  justify-content: space-between;
+}
+.voice-footer small,
+.chat-timestamp,
+.chat-day-separator,
+.voiceos-result-label {
+  color: var(--muted);
+  font-size: 12px;
+}
+.sound-wave,
+.voice-loading,
+.chat-day-separator {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  justify-content: center;
+}
+.sound-wave i,
+.voice-loading span {
+  display: block;
+  background: var(--primary);
+  border-radius: 12px;
+  width: 3px;
+}
+.voice-loading span {
+  width: 6px;
+  height: 6px;
+  animation: think 0.7s ease infinite alternate;
+}
+.voice-loading span:nth-child(2) {
+  animation-delay: 0.16s;
+}
+.voice-loading span:nth-child(3) {
+  animation-delay: 0.32s;
+}
+.voice-loading p {
+  margin: 26px 6px;
+}
+@keyframes think {
+  to {
+    opacity: 0.35;
+    transform: translateY(-4px);
+  }
+}
+.chat-timestamp {
+  display: block;
+  margin: 4px 0 12px;
+  font-size: 11px;
+}
+.user .chat-timestamp {
+  text-align: right;
+}
+.chat-day-separator {
+  gap: 9px;
+  margin: 12px 0;
+}
+.chat-day-separator:before,
+.chat-day-separator:after {
+  content: '';
+  height: 1px;
+  flex: 1;
+  background: var(--line);
+}
+.ai-briefing-card,
+.ai-proposal-card,
+.ai-agenda-card,
+.ai-conversation-card,
+.voice-error,
+.voice-user-turn {
+  padding: 13px 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--subtle);
+}
+.ai-conversation-card p,
+.voice-user-turn {
+  white-space: pre-wrap;
+  color: var(--ink);
+  margin: 8px 0 0;
+}
+.voice-user-turn {
+  background: var(--soft);
+  border: none;
+  width: fit-content;
+  max-width: 90%;
+  margin-left: auto;
+}
+.ai-conversation-card header {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--accent);
+}
+.ai-agenda-event,
+.ai-flexible-tasks article,
+.ai-focus-row,
+.ai-callout,
+.ai-proposal-card li {
+  border-radius: 9px;
+  padding: 9px;
+  border-left: 3px solid var(--tint);
+  background: var(--surface);
+  margin: 6px 0;
+}
+.ai-agenda-event {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: 9px;
+}
+.ai-agenda-time span,
+.ai-briefing-card small,
+.ai-agenda-card small,
+.ai-proposal-card small,
+.assistant-panel details > small {
+  display: block;
+}
+.ai-agenda-event p,
+.ai-reminder-card p {
+  margin: 3px 0;
+  font-size: 13px;
+}
+.ai-briefing-card ul,
+.ai-proposal-card ul {
+  list-style: none;
+  padding: 0;
+}
+.ai-briefing-stats span {
+  background: var(--soft);
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--accent);
+}
+.ai-upcoming-deadlines > div {
+  margin: 6px 0;
+}
+.ai-flexible-tasks h4,
+.ai-upcoming-deadlines h4 {
+  margin: 14px 0 8px;
+}
+.ai-callout {
+  margin: 12px 0;
+}
+.ai-card-sub {
+  font-size: 13px;
+  color: var(--muted);
+}
+.ai-reminder-card button {
+  font-size: 12px;
+}
+dialog .companion-dock {
+  display: none;
+}
+@media (max-width: 600px) {
+  dialog.assistant-panel {
+    padding: 14px;
+  }
+  .voice-response-content {
+    height: 39dvh;
+  }
+  .assistant-panel .segments button {
+    padding-inline: 5px;
+  }
+  .suggestions button.compact {
+    font-size: 11px;
+    padding: 5px 7px;
+  }
+  .voice-footer small {
+    font-size: 11px;
+  }
+}
+@media (max-height: 550px) {
+  .voice-response-content {
+    height: 35dvh;
+  }
+}
