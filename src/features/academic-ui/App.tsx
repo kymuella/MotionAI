@@ -3,14 +3,18 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { services, setActiveSemester } from '../../api';
 import { CalendarConnections } from './CalendarConnections';
 import { CalendarEventEditor } from './CalendarEventEditor';
-import { Courses, Profile, Documents, SetupUpload } from './Editors';
+import { Courses, Profile, Documents } from './Editors';
 import { Planner } from './Planner';
 import { StudySessionControls, useStudySession } from './StudySession';
 import { useInterfaceSounds } from './useInterfaceSounds';
 import { VoiceExperience } from './VoiceExperience';
 import { Today, Progress } from './Dashboard';
 import { Modal, Workflows } from './Workflows';
-import { Icon, Mark, type IconName } from './Icon';
+import { Icon, type IconName } from './Icon';
+import { Welcome } from './Welcome';
+import { SetupUpload } from './SetupUpload';
+import logo from './primary-horizontal.svg';
+import reverse from './reverse-horizontal.svg';
 import { pages, semesterDate, type Save, type Page, type Dialog } from './workspace';
 
 function preference(key: string, fallback: string) {
@@ -203,6 +207,7 @@ export default function App() {
   const sessionControls = <StudySessionControls session={timer} busy={busy} />;
   return (
     <div className="workspace">
+      <Welcome ready={!!s} skip={context.isError || page!=='Today' || !!dialog || voice}/>
       <a href="#main" className="skip">
         Skip to planner
       </a>
@@ -210,10 +215,7 @@ export default function App() {
         <div className="mast-inner">
           <div className="identity">
             <button className="plain brand" onClick={() => go('Today')} aria-label="Motion home">
-              <Mark />
-              <span>
-                Motion<b>.</b>
-              </span>
+              <img src={theme==='dark'?reverse:logo} alt="Motion" width="132" height="36" />
             </button>
             {s && (
               <div className="term-select">
@@ -324,7 +326,7 @@ export default function App() {
                   </div>
                   {page === 'Import' ? (
                     <>
-                      <SetupUpload {...editor} />
+                      <SetupUpload {...editor} go={go} />
                       <div className="row-actions">
                         <button className="secondary" onClick={() => go('Courses', 'new')}>
                           Add course manually
@@ -335,7 +337,7 @@ export default function App() {
                       </div>
                     </>
                   ) : (
-                    <Documents {...editor} />
+                    <Documents {...editor} go={go} />
                   )}
                 </div>
               )}

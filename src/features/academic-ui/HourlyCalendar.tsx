@@ -36,10 +36,10 @@ function deadlineUrgency(dueDate: string, today: string, graded: boolean): 'over
 
 // Consistent muted course colour palette with accessible dark ink
 function courseTheme(courseId: string, fallbackColor?: string): { bg: string; accent: string; ink: string } {
-  if (courseId === 'calculus' || fallbackColor === '#7a6cf0') return { bg: '#f1edfd', accent: '#7a6cf0', ink: '#342764' };
-  if (courseId === 'cs' || fallbackColor === '#3e9986') return { bg: '#e8f6f2', accent: '#3e9986', ink: '#1a4a40' };
-  if (courseId === 'physics' || fallbackColor === '#508cce') return { bg: '#eaf3fb', accent: '#508cce', ink: '#1b3f66' };
-  if (courseId === 'psych' || fallbackColor === '#d3944e') return { bg: '#fdf2e7', accent: '#d3944e', ink: '#633e18' };
+  if ((!fallbackColor && courseId === 'calculus') || fallbackColor === '#7a6cf0') return { bg: '#f1edfd', accent: '#7a6cf0', ink: '#342764' };
+  if ((!fallbackColor && courseId === 'cs') || fallbackColor === '#3e9986') return { bg: '#e8f6f2', accent: '#3e9986', ink: '#1a4a40' };
+  if ((!fallbackColor && courseId === 'physics') || fallbackColor === '#508cce') return { bg: '#eaf3fb', accent: '#508cce', ink: '#1b3f66' };
+  if ((!fallbackColor && courseId === 'psych') || fallbackColor === '#d3944e') return { bg: '#fdf2e7', accent: '#d3944e', ink: '#633e18' };
   const accent = fallbackColor || '#7c65d3';
   return { bg: `${accent}18`, accent, ink: '#322b45' };
 }
@@ -62,7 +62,7 @@ export function HourlyCalendar({ s, days, onEdit, onPlace, saving=false }: { s: 
   const [resize,setResize]=useState<{id:string;day:string;kind:EventDraft['kind'];start:number;end:number}|null>(null);
   const resizeLive=useRef<typeof resize>(null);
   const suppressClick=useRef(false);
-  const grid={gridTemplateColumns:`60px repeat(${days.length},minmax(90px,1fr))`,minWidth:days.length===1?'0':'740px'};
+  const grid = {gridTemplateColumns: '60px repeat(' + days.length + ',minmax(0,1fr))'};
   const slot=(y:number,top:number)=>Math.max(0,Math.min(1425,Math.round((y-top)/64*4)*15));
   const place=(draft:EventDraft,day:string,minute:number,duration:number)=>{
     const clock=(m:number)=>`${String(Math.floor(m/60)).padStart(2,'0')}:${String(m%60).padStart(2,'0')}`;
@@ -80,7 +80,7 @@ export function HourlyCalendar({ s, days, onEdit, onPlace, saving=false }: { s: 
 
   useEffect(() => {
     const targetHour = Number.isFinite(earliestMinute) ? Math.max(0, Math.floor(earliestMinute / 60) - 1) : 8;
-    scroll.current?.scrollTo({ top: targetHour * 64 });
+    scroll.current?.scrollTo({ top: Math.max(0, targetHour * 64 - 10) });
   }, [days[0], earliestMinute]);
 
   const hasDeadlines = days.some(day => s.assessments.some(a => a.dueDate === day));
@@ -89,6 +89,9 @@ export function HourlyCalendar({ s, days, onEdit, onPlace, saving=false }: { s: 
     <>
     <div className={'hourly-calendar'+(days.length===1?' one-day':'')}>
       <p className="calendar-edit-hint">Select an event for details or notes. Drag to move or resize and save changes automatically.</p>
+      <div className="hour-scroll" ref={scroll}>
+        <div className="hour-content">
+        <div className="hour-top">
       <div className="hourly-head" style={grid}>
         <div className="timezone-label" title={s.profile.timezone}>{shortTz(s.profile.timezone)}</div>
         {days.map(day => (
@@ -160,7 +163,7 @@ export function HourlyCalendar({ s, days, onEdit, onPlace, saving=false }: { s: 
         </div>
       )}
 
-      <div className="hour-scroll" ref={scroll}>
+        </div>
         <div className="hourly-body" style={grid}>
           <div className="hour-labels">
             {Array.from({ length: 24 }, (_, h) => (
@@ -293,6 +296,7 @@ export function HourlyCalendar({ s, days, onEdit, onPlace, saving=false }: { s: 
               })}
             </div>
           ))}
+        </div>
         </div>
       </div>
     </div>

@@ -49,10 +49,16 @@ export function count(n: number, label: string) {
   return n + ' ' + label + (n === 1 ? '' : 's');
 }
 export function courseIcon(course?: Course): IconName {
+  if (course?.icon && course.icon !== 'auto') return course.icon;
   const description = course?.code + ' ' + course?.name;
   if (/math|calc|algebra/i.test(description)) return 'math';
   if (/computer|\bcs|programm|software/i.test(description)) return 'code';
-  if (/chem|phys|bio/i.test(description)) return 'atom';
+  if (/chem/i.test(description)) return 'flask';
+  if (/phys/i.test(description)) return 'atom';
+  if (/bio|ecolo/i.test(description)) return 'leaf';
+  if (/econ|financ/i.test(description)) return 'progress';
+  if (/music/i.test(description)) return 'music';
+  if (/law|justice/i.test(description)) return 'scale';
   if (/psych|phil/i.test(description)) return 'idea';
   return 'book';
 }

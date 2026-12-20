@@ -1,0 +1,324 @@
+/* The same Motion symbol and lavender sky lead into the Today illustration. */
+.welcome {
+  position: fixed;
+  inset: 0;
+  z-index: 500;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  isolation: isolate;
+  background: var(--paper);
+  --mist: color-mix(in srgb, var(--tint) 44%, transparent);
+}
+.welcome::before,
+.welcome::after {
+  content: '';
+  position: absolute;
+  inset: -25%;
+  z-index: -1;
+  pointer-events: none;
+}
+.welcome::before {
+  background:
+    radial-gradient(ellipse at 24% 79%, var(--mist), transparent 47%),
+    radial-gradient(ellipse at 78% 24%, var(--mist), transparent 42%),
+    radial-gradient(ellipse at 62% 58%, #ffcb9026, transparent 28%);
+  animation: sky-shift 2.15s ease-out both;
+}
+.welcome::after {
+  width: min(125vw, 125vh);
+  height: min(125vw, 125vh);
+  margin: auto;
+  border-radius: 50%;
+  border: 1px solid var(--mist);
+  box-shadow:
+    0 0 0 68px color-mix(in srgb, var(--surface) 14%, transparent),
+    0 0 0 69px var(--mist);
+  transform: scale(0.66);
+  opacity: 0;
+}
+.welcome-ready::after {
+  animation: sky-ring 1.55s ease-out both;
+}
+.welcome-center {
+  display: grid;
+  justify-items: center;
+  gap: 18px;
+  transform: translateY(-3vh);
+}
+.welcome-mark {
+  position: relative;
+  color: var(--accent);
+  width: clamp(90px, 10vw, 132px);
+}
+.welcome-mark img {
+  display: block;
+  width: 100%;
+  filter: drop-shadow(0 16px 22px #5a34ab26);
+}
+.welcome-mark svg {
+  position: absolute;
+  top: 2%;
+  right: -15%;
+  opacity: 0;
+}
+.welcome-mark svg + svg {
+  top: 58%;
+  left: -15%;
+  color: var(--primary);
+}
+.welcome-ready .welcome-mark {
+  animation: lift-mark 0.78s cubic-bezier(0.2, 0.85, 0.2, 1.25) both;
+}
+.welcome-ready .welcome-mark svg {
+  animation: glint 1.18s 0.18s ease-in-out both;
+}
+.welcome-ready .welcome-mark svg + svg {
+  animation-delay: 0.32s;
+}
+.welcome-title {
+  font-size: clamp(44px, 7vw, 78px);
+  letter-spacing: -0.066em;
+  font-weight: 800;
+  line-height: 1.14;
+}
+.welcome-title span {
+  display: inline-block;
+  opacity: 0;
+}
+.welcome-title span:last-child {
+  color: var(--primary);
+}
+.welcome-ready .welcome-title span {
+  animation: welcome-letter 0.53s cubic-bezier(0.18, 0.87, 0.26, 1.07) both;
+}
+.welcome-ready {
+  animation: welcome-exit 0.51s 1.24s cubic-bezier(0.45, 0, 0.25, 1) both;
+}
+.workspace:has(.welcome-ready) main {
+  animation: planner-in 0.6s 1.2s cubic-bezier(0.2, 0.75, 0.3, 1) backwards;
+}
+@keyframes welcome-letter {
+  from {
+    transform: translateY(0.33em) rotate(4deg);
+    opacity: 0;
+    filter: blur(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+@keyframes lift-mark {
+  from {
+    opacity: 0.1;
+    transform: translateY(25px) scale(0.65) rotate(-12deg);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes glint {
+  from,
+  to {
+    transform: rotate(-50deg) scale(0.25);
+    opacity: 0;
+  }
+  46% {
+    opacity: 1;
+    transform: rotate(9deg) scale(1);
+  }
+}
+@keyframes sky-shift {
+  from {
+    transform: rotate(15deg) scale(0.75);
+  }
+  to {
+    transform: rotate(-15deg) scale(1.12);
+  }
+}
+@keyframes sky-ring {
+  0% {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  45% {
+    opacity: 0.7;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.1);
+  }
+}
+@keyframes welcome-exit {
+  to {
+    transform: scale(1.045);
+    opacity: 0;
+  }
+}
+@keyframes planner-in {
+  from {
+    transform: translateY(12px) scale(0.992);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .welcome {
+    display: none;
+  }
+}
+form .course-picker {
+  border: none;
+  padding: 0;
+  background: none;
+  min-width: 0;
+}
+.course-picker legend {
+  margin-bottom: 10px;
+  padding: 0;
+}
+.course-picker > div {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.course-picker button {
+  font-size: 13px;
+  min-width: 40px;
+  padding: 0 9px;
+  background: var(--subtle);
+  color: var(--muted);
+  border: 1px solid var(--line);
+}
+.course-picker button:not(:disabled):hover {
+  color: var(--accent);
+  background: var(--soft);
+}
+.course-picker button[aria-pressed='true'] {
+  background: var(--soft);
+  color: var(--accent);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.syllabus .dropzone {
+  padding: 36px 12px;
+  border-radius: 14px;
+  color: var(--accent);
+}
+.syllabus .dropzone:hover {
+  outline: 2px solid var(--tint);
+}
+.pdf-file,
+.import-term {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+.pdf-file {
+  background: var(--soft);
+  padding: 8px 15px;
+  border-radius: 12px;
+  color: var(--accent);
+  font-size: 14px;
+}
+.pdf-file a {
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.pdf-file button {
+  flex: none;
+  margin-left: auto;
+}
+.import-term {
+  font-size: 14px;
+  flex-wrap: wrap;
+  margin: 20px 0 12px;
+}
+.import-term svg,
+.import-success > svg {
+  color: var(--accent);
+}
+.other-readers summary {
+  color: var(--accent);
+  padding: 6px 0;
+}
+.syllabus .import-problem {
+  padding: 10px 14px;
+  background: color-mix(in srgb, var(--warm) 7%, var(--surface));
+  color: var(--warm);
+  border-radius: 9px;
+  overflow-wrap: anywhere;
+}
+.syllabus [role='alert'],
+.syllabus .bad {
+  color: var(--bad);
+}
+.syllabus .review-row {
+  min-width: 0;
+  padding: 9px 16px 15px;
+  margin: 12px 0;
+}
+.syllabus .needs-check {
+  border-color: color-mix(in srgb, var(--warm) 55%, var(--line));
+}
+.review-row .section-heading {
+  flex-wrap: wrap;
+  margin: 0;
+  gap: 4px 12px;
+}
+.review-row .section-heading small {
+  color: var(--warm);
+}
+.review-row label {
+  margin: 4px 0 5px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.assessment-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(156px, 1fr) minmax(94px, 0.6fr);
+  gap: 12px;
+}
+.pdf-line {
+  display: block;
+  overflow-wrap: anywhere;
+  margin-top: 7px;
+  font-size: 12px;
+  white-space: pre-wrap;
+  tab-size: 2;
+}
+.import-success h2 {
+  margin-top: 12px;
+}
+@media (max-width: 680px) {
+  .assessment-fields {
+    grid-template-columns: minmax(0, 1.55fr) minmax(80px, 1fr);
+    gap: 3px 10px;
+  }
+  .assessment-fields label:first-child {
+    grid-column: 1/-1;
+  }
+  .syllabus .review-row {
+    padding: 9px 10px;
+  }
+  .pdf-file {
+    padding: 7px 9px;
+  }
+  .course-picker button {
+    min-width: 42px;
+    min-height: 42px;
+  }
+}
+@media (max-width: 380px) {
+  .assessment-fields {
+    grid-template-columns: 1fr;
+  }
+}
