@@ -152,14 +152,21 @@ button.deadline-popover-row {
   width: 100%;
   padding: 6px;
 }
+/* All three grids use the same scrollport, including on Windows with classic scrollbars. */
 .hour-scroll {
-  overflow-y: auto;
-  min-width: 740px;
+  overflow: auto;
   scrollbar-width: thin;
+  scrollbar-gutter: stable;
+  overscroll-behavior-x: contain;
 }
-.one-day .hour-scroll {
-  min-width: 0;
+.hourly-calendar:not(.one-day) .hour-content { min-width: 740px; }
+.hour-top {
+  position: sticky;
+  top: 0;
+  z-index: 15;
+  background: var(--surface);
 }
+.deadline-popover { max-height: 220px; overflow-y: auto; }
 .hourly-body,
 .hour-track {
   height: 1536px;

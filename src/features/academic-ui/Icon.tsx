@@ -1,4 +1,12 @@
 const strokes = {
+  flask: 'M9 3h6M10 3v7l-6 9q-1 2 2 2h12q3 0 2-2l-6-9V3M8 14h8',
+  leaf: 'M4 20 16 8M7 17C0 7 12 5 21 3c-1 10-2 19-14 14Z',
+  heart:'M12 21 4 13C-3 6 6 0 12 7c6-7 15-1 8 6Z M4 12h5l2-3 2 6 2-3h5',
+  globe:'M21.5 12a9.5 9.5 0 1 1-19 0 9.5 9.5 0 1 1 19 0M3 12h18M12 2.5c-6 4-6 15 0 19 6-4 6-15 0-19',
+  music:'M9 18V6l11-3v12m-11 3a3 3 0 1 1-6 0 3 3 0 1 1 6 0m11-3a3 3 0 1 1-6 0 3 3 0 1 1 6 0M9 10l11-3',
+  palette:'M12 3a9 9 0 1 0 0 18c5 0-1-6 4-6C26 15 21 3 12 3ZM6.8 12h.3m1-4h.3m4-1h.3m3.6 2h.3',
+  scale:'M12 3v18m-5 0h10M4 6h16M6 6l-4 9q4 4 8 0L6 6Zm12 0-4 9q4 4 8 0l-4-9ZM2 15h8m4 0h8',
+  languages:'M2 6h12M8 3v3m3 0C10 12 6 15 3 17m2-8 6 6m1 6 5-12 5 12m-8-4h6',
   today: 'M3 10 12 3l9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z',
   calendar:
     'M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2M7 3v4m10-4v4M3 10h18M8 14h1m3 0h1m3 0h1M8 17h1m3 0h1',
@@ -50,28 +58,6 @@ export function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
       strokeLinejoin="round"
     >
       <path d={strokes[name]} />
-    </svg>
-  );
-}
-export function Mark() {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 40 40" width="35" height="35">
-      <defs>
-        <linearGradient id="brand" x2=".75" y2="1">
-          <stop stopColor="#9d84ff" />
-          <stop offset="1" stopColor="#5d42da" />
-        </linearGradient>
-      </defs>
-      <rect width="40" height="40" rx="12" fill="url(#brand)" />
-      <path
-        d="M7 27 15 12q1-2 2 0l3 9 5-9q1-2 2 0l5 15"
-        fill="none"
-        stroke="white"
-        strokeWidth="3.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <circle cx="24" cy="27" r="2.1" fill="#e1dbff" />
     </svg>
   );
 }

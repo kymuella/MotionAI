@@ -2,6 +2,7 @@
 @import './companion.css';
 @import './calendar.css';
 @import './assistant.css';
+@import './onboarding.css';
 
 :root {
   font-family: 'DM Sans', 'Inter', 'Segoe UI', system-ui, sans-serif;
@@ -290,9 +291,7 @@ button.brand:not(:disabled):hover {
   font-weight: 800;
   color: var(--ink);
 }
-.brand b {
-  color: var(--primary);
-}
+.brand img { display: block; width: 132px; height: auto; }
 .term-select {
   position: relative;
   border-left: 1px solid var(--line);
@@ -1394,10 +1393,7 @@ dialog.wide {
     font-size: 22px;
     gap: 6px;
   }
-  .brand > svg {
-    width: 29px;
-    height: 29px;
-  }
+  .brand img { width: clamp(87px, 28vw, 116px); }
   .term-select select {
     font-size: 13px;
     max-width: 122px;
