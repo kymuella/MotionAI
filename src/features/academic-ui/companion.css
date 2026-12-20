@@ -1,0 +1,283 @@
+/* Optional draggable companion */
+.companion-dock {
+  position: fixed;
+  right: 22px;
+  bottom: 12px;
+  width: 112px;
+  height: 132px;
+  z-index: 46;
+  pointer-events: none;
+}
+.motion-companion {
+  display: block !important;
+  padding: 0;
+  width: 112px;
+  height: 132px;
+  border: 0;
+  background: none !important;
+  box-shadow: none;
+  pointer-events: auto;
+  position: relative;
+  color: #8e73b4;
+  transform-origin: 50% 90%;
+}
+.motion-companion svg {
+  width: 112px;
+  height: 122px;
+  overflow: visible;
+}
+.companion-label {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  font-size: 10px;
+  color: #9a88b0;
+  letter-spacing: 0.4px;
+}
+.robot-body {
+  animation: robot-float 4s ease-in-out infinite;
+  transform-origin: 60px 70px;
+}
+.robot-eyes {
+  animation: robot-blink 5.5s infinite;
+  transform-origin: 60px 54px;
+}
+.robot-shadow {
+  animation: robot-breathe 4s ease-in-out infinite;
+  transform-origin: center;
+}
+.robot-sparkles {
+  opacity: 0;
+}
+
+@keyframes robot-float {
+  50% {
+    transform: translateY(-5px) rotate(1deg);
+  }
+}
+@keyframes robot-breathe {
+  50% {
+    transform: scaleX(0.85);
+    opacity: 0.1;
+  }
+}
+@keyframes robot-blink {
+  0%,
+  43%,
+  47%,
+  100% {
+    transform: scaleY(1);
+  }
+  45% {
+    transform: scaleY(0.1);
+  }
+}
+@keyframes robot-pulse {
+  to {
+    fill: #dcc6ff;
+    filter: drop-shadow(0 0 5px #b890f2);
+  }
+}
+@keyframes robot-think {
+  50% {
+    transform: translateY(-3px) rotate(-6deg);
+  }
+}
+@keyframes robot-look {
+  50% {
+    transform: translateX(3px);
+  }
+}
+@keyframes robot-talk {
+  to {
+    transform: scaleY(0.45);
+  }
+}
+@keyframes robot-cheer {
+  50% {
+    transform: translateY(-10px) rotate(5deg);
+  }
+}
+@keyframes robot-sparkle {
+  0%,
+  100% {
+    opacity: 0;
+    transform: translateY(0);
+  }
+  35%,
+  65% {
+    opacity: 1;
+    transform: translateY(-5px);
+  }
+}
+@media (max-width: 760px) {
+  .companion-dock {
+    right: 8px;
+    bottom: 10px;
+    width: 70px;
+    height: 92px;
+  }
+  .motion-companion {
+    width: 70px;
+    height: 92px;
+  }
+  .motion-companion svg {
+    width: 70px;
+    height: 82px;
+  }
+  .companion-bubble {
+    bottom: 140px;
+    max-height: calc(70dvh - 160px);
+    width: min(340px, calc(100vw - 24px));
+  }
+}
+@media (max-height: 550px) {
+  .companion-bubble {
+    max-height: calc(100dvh - 170px);
+    bottom: 100px;
+    width: min(340px, 48vw);
+  }
+  .companion-dock {
+    height: 85px;
+  }
+  .motion-companion,
+  .motion-companion svg {
+    height: 80px;
+  }
+  .companion-label {
+    display: none;
+  }
+  .companion-bubble .voice-response-content {
+    font-size: 11px;
+  }
+  .companion-bubble {
+    padding: 8px 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .robot-body,
+  .robot-eyes,
+  .robot-shadow,
+  .robot-antenna,
+  .robot-mouth,
+  .robot-sparkles {
+    animation: none !important;
+    transition: none !important;
+  }
+  .companion-bubble {
+    transition: none !important;
+  }
+}
+.motion-companion.rescheduling .robot-body {
+  animation: robot-think 0.5s ease-in-out infinite alternate;
+}
+.motion-companion.error .companion-label {
+  color: #a12843;
+}
+/* Mr. Motion draggable companion & viewport-clamped following bubble */
+.companion-dock {
+  right: auto;
+  bottom: auto;
+  touch-action: none;
+  user-select: none;
+}
+.companion-dock.is-dragging {
+  z-index: 52;
+}
+.companion-bubble-anchor {
+  position: fixed;
+  z-index: 48;
+  pointer-events: none;
+}
+.companion-bubble-anchor .companion-bubble {
+  position: static;
+  right: auto;
+  bottom: auto;
+  pointer-events: auto;
+  max-height: min(460px, calc(100dvh - 32px));
+}
+.companion-bubble-anchor.placement-above .companion-bubble {
+  border-radius: 20px 20px 8px 20px;
+}
+.companion-bubble-anchor.placement-below .companion-bubble {
+  border-radius: 8px 20px 20px 20px;
+}
+.companion-bubble-anchor.placement-left .companion-bubble {
+  border-radius: 20px 8px 20px 20px;
+}
+.companion-bubble-anchor.placement-right .companion-bubble {
+  border-radius: 8px 20px 20px 20px;
+}
+.motion-companion {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.motion-companion.dragging {
+  cursor: grabbing;
+}
+.motion-companion.dragging .robot-body {
+  animation: none;
+  transform: translateY(-6px) rotate(-6deg) scale(1.04);
+  transition: transform 0.12s ease-out;
+}
+.motion-companion.dragging .robot-shadow {
+  animation: none;
+  opacity: 0.08;
+  transform: scaleX(0.7);
+}
+.motion-companion.dragging .robot-sparkles {
+  opacity: 1;
+}
+.motion-companion.bouncing .robot-body {
+  animation: robot-drop-bounce 0.44s cubic-bezier(0.22, 1.25, 0.36, 1);
+}
+@keyframes robot-drop-bounce {
+  0% {
+    transform: translateY(-8px) scale(1.04, 0.96);
+  }
+  40% {
+    transform: translateY(4px) scale(0.95, 1.06);
+  }
+  70% {
+    transform: translateY(-3px) scale(1.02, 0.98);
+  }
+  100% {
+    transform: translateY(0) scale(1, 1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .motion-companion.dragging .robot-body,
+  .motion-companion.bouncing .robot-body {
+    animation: none !important;
+    transform: none !important;
+    transition: none !important;
+  }
+}
+.motion-companion:hover .robot-body {
+  translate: 0 -4px;
+}
+.motion-companion.listening .robot-antenna {
+  animation: robot-pulse 0.8s infinite alternate;
+}
+.motion-companion.thinking .robot-body {
+  animation: robot-think 1.2s ease-in-out infinite;
+}
+.motion-companion.thinking .robot-eyes {
+  animation: robot-look 1.2s ease-in-out infinite;
+}
+.motion-companion.speaking .robot-mouth {
+  animation: robot-talk 0.35s infinite alternate;
+  transform-origin: 60px 66px;
+}
+.motion-companion.celebrating .robot-body {
+  animation: robot-cheer 0.7s ease-in-out 3;
+}
+.motion-companion.celebrating .robot-sparkles {
+  animation: robot-sparkle 1.2s ease-out 3;
+}
+.motion-companion.celebrating .robot-arm.right {
+  transform: rotate(-35deg);
+  transform-origin: 94px 80px;
+}

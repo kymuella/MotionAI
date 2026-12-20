@@ -1,30 +1,215 @@
+import { useEffect, useState, useRef, type ReactNode } from 'react';
 import { HourlyCalendar } from './HourlyCalendar';
-import {LiveClock} from './LiveClock';
-import {services} from '../../api';
-import {saveCalendarPlacement} from './saveCalendarPlacement';
-import {zonedParts,wallClock} from './calendarLayout';
-import {CalendarEventEditor,eventDraft,type EventDraft} from './CalendarEventEditor';
-import { useEffect,useState,useRef,type ReactNode } from 'react';
-import {useAdaptiveMotion} from './useAdaptiveMotion';
-import type { StudentContext } from '../../../shared/types';
-const iso=(d:Date)=>d.toISOString().slice(0,10);
-const add=(date:string,n:number)=>{const d=new Date(`${date}T12:00:00Z`);d.setUTCDate(d.getUTCDate()+n);return iso(d);};
-export function Planner({s,sessionControls,save}:{s:StudentContext;sessionControls?:ReactNode;save:(work:()=>Promise<unknown>)=>Promise<void>}){
- const root=useRef<HTMLElement>(null);
- const [editing,setEditing]=useState<EventDraft|null>(null);
- const [placing,setPlacing]=useState(false);const placementBusy=useRef(false);
- async function place(draft:EventDraft){if(placementBusy.current)return;placementBusy.current=true;setPlacing(true);try{await save(()=>saveCalendarPlacement(s,draft,services));}catch{/* The shared save status displays this error once. */}finally{placementBusy.current=false;setPlacing(false);}}
- const [view,setView]=useState('Weekly');const [date,setDate]=useState(s.today);
- const previousToday=useRef(s.today);
- useEffect(()=>{const before=previousToday.current;setDate(current=>current===before?s.today:current);previousToday.current=s.today;},[s.today]);
- const d=new Date(`${date}T12:00:00Z`);const monday=add(date,-((d.getUTCDay()+6)%7));
- const monthStart=`${date.slice(0,7)}-01`;const gridStart=add(monthStart,-((new Date(`${monthStart}T12:00:00Z`).getUTCDay()+6)%7));
- const days=view==='Daily'?[date]:Array.from({length:view==='Weekly'?7:42},(_,i)=>add(view==='Weekly'?monday:gridStart,i));
- useAdaptiveMotion(root,JSON.stringify([s.sessions,s.assessments]),view+date);
- function move(n:number){if(view==='Monthly'){const next=new Date(d);next.setUTCMonth(next.getUTCMonth()+n,1);setDate(iso(next));}else setDate(add(date,n*(view==='Weekly'?7:1)));}
- return <section className="calendar" ref={root}><div className="calendar-toolbar"><div className="calendar-date"><div className="calendar-title"><h1>{new Intl.DateTimeFormat('en',{month:'long',year:'numeric',timeZone:'UTC'}).format(d)}</h1><LiveClock timezone={s.profile.timezone} serverTime={s.currentTime}/></div><div className="calendar-arrows"><button aria-label="Previous dates" onClick={()=>move(-1)}>&larr;</button><button onClick={()=>setDate(s.today)}>Today</button><button aria-label="Next dates" onClick={()=>move(1)}>&rarr;</button></div></div>{sessionControls}<button className="text-button" onClick={()=>setEditing(eventDraft(s,'commitment',undefined,date))}>+ Event</button><div className="segmented">{['Daily','Weekly','Monthly'].map(v=><button aria-pressed={view===v} className={view===v?'selected':''} onClick={()=>setView(v)} key={v}>{v}</button>)}</div></div>{view!=='Monthly'?<HourlyCalendar s={s} days={days} onEdit={setEditing} onPlace={draft=>void place(draft)} saving={placing}/>:<div className={`calendar-grid ${view.toLowerCase()}`}>{days.map(day=>{
- const outside=day<s.semester.start||day>s.semester.end;
- const events=[...s.sessions.filter(x=>x.date===day).map(x=>({id:x.id,title:x.title,courseId:x.courseId,detail:x.mode==='timed'?`${wallClock(x.start,s.profile.timezone)} - ${wallClock(x.end,s.profile.timezone)}`:`Flexible / ${x.durationMinutes} min`,type:'Study'})),...s.assessments.filter(x=>x.dueDate===day).map(x=>({id:x.id,title:x.title,courseId:x.courseId,detail:`${x.weightPercent}% of grade`,type:'Deadline'})),...s.commitments.filter(x=>zonedParts(x.start,s.profile.timezone).date<=day&&zonedParts(x.end,s.profile.timezone).date>=day).map(x=>({id:x.id,title:x.title,courseId:'',detail:wallClock(x.start,s.profile.timezone),type:'Commitment'}))];
- return <div className={`calendar-column ${day===s.today?'is-today':''} ${outside?'outside-term':''}`} key={day}><button className="day-heading" onClick={()=>{setDate(day);setView('Daily');}}><span>{new Intl.DateTimeFormat('en',{weekday:'short',timeZone:'UTC'}).format(new Date(`${day}T12:00Z`))}</span><strong>{Number(day.slice(-2))}</strong></button>{outside?<span className="quiet">Outside term</span>:<div className="day-events">{events.map(x=>{const c=s.courses.find(c=>c.id===x.courseId);return <article data-motion-id={`${x.type}:${x.id}`} data-motion-version={JSON.stringify(x)} onDoubleClick={()=>setEditing(eventDraft(s,x.type==='Study'?'study':x.type==='Deadline'?'assessment':'commitment',x.id))} className={`calendar-event ${x.type==='Deadline'?'deadline':''}`} style={{borderLeftColor:c?.color||'#aaa'}} key={`${x.type}-${x.id}`}><small>{x.type} {c?.code}</small><strong>{x.title}</strong><span>{x.detail}</span>{s.eventNotes?.[`${x.type==='Study'?'study':x.type==='Deadline'?'assessment':'commitment'}:${x.id}`]&&<span className="event-note-preview" title={s.eventNotes[`${x.type==='Study'?'study':x.type==='Deadline'?'assessment':'commitment'}:${x.id}`]}>Note: {s.eventNotes[`${x.type==='Study'?'study':x.type==='Deadline'?'assessment':'commitment'}:${x.id}`]}</span>}</article>;})}</div>}</div>;
- })}</div>}{editing&&<CalendarEventEditor key={JSON.stringify(editing)} s={s} initial={editing} save={save} onClose={()=>setEditing(null)}/>}</section>;
+import { LiveClock } from './LiveClock';
+import { services } from '../../api';
+import { saveCalendarPlacement } from './saveCalendarPlacement';
+import { eventDraft, type EventDraft } from './CalendarEventEditor';
+import { useAdaptiveMotion } from './useAdaptiveMotion';
+import { EntryRow, tint } from './Dashboard';
+import { Icon } from './Icon';
+import { add, dateLabel, entriesFor, semesterDate, time, weekOf, type Screen, type Save } from './workspace';
+import { longDate } from '../../../shared/displayTime';
+
+const views = ['Day', 'Week', 'Month', 'Agenda'] as const;
+type View = (typeof views)[number];
+export function Planner({
+  s,
+  sessionControls,
+  save,
+  open,
+  busy,
+  initial,
+}: Screen & { sessionControls: ReactNode; save: Save; initial: string }) {
+  const root = useRef<HTMLElement>(null);
+  const viewKey = window.matchMedia('(max-width: 740px)').matches
+    ? 'motion-mobile-view'
+    : 'motion-calendar-view';
+  const [view, setView] = useState<View>(() => {
+    try {
+      const saved = localStorage.getItem(viewKey);
+      if (views.includes(saved as View)) return saved as View;
+    } catch {}
+    return viewKey === 'motion-mobile-view' ? 'Agenda' : 'Week';
+  });
+  function chooseView(next: View) {
+    setView(next);
+    try {
+      localStorage.setItem(viewKey, next);
+    } catch {}
+  }
+  const [date, setDate] = useState(initial);
+  const previousToday = useRef(s.today);
+  useEffect(() => {
+    const before = previousToday.current;
+    setDate((current) => (current === before ? s.today : current));
+    previousToday.current = s.today;
+  }, [s.today]);
+  const week = weekOf(date);
+  const first = weekOf(date.slice(0, 7) + '-01')[0];
+  const days =
+    view === 'Day'
+      ? [date]
+      : view === 'Month'
+        ? Array.from({ length: 42 }, (_, i) => add(first, i))
+        : view === 'Agenda'
+          ? Array.from({ length: 7 }, (_, i) => add(date, i))
+          : week;
+  useAdaptiveMotion(root, JSON.stringify([s.sessions, s.assessments, s.commitments]), view + date);
+  function move(n: number) {
+    if (view === 'Month') {
+      const next = new Date(date + 'T12:00Z');
+      next.setUTCMonth(next.getUTCMonth() + n, 1);
+      setDate(next.toISOString().slice(0, 10));
+    } else setDate(add(date, n * (view === 'Day' ? 1 : 7)));
+  }
+  const edit = (draft: EventDraft) => open({ kind: 'event', draft });
+  const showDay = (day: string) => {
+    setDate(day);
+    setView('Day');
+  };
+  const groups = entriesFor(s, days);
+  const flexible = groups.flatMap((g) =>
+    g.entries.filter((e) => e.kind === 'study' && !e.start).map((entry) => ({ entry, day: g.day }))
+  );
+  const ended = s.today > s.semester.end;
+  const target = date >= semesterDate(s) && date <= s.semester.end ? date : semesterDate(s);
+  return (
+    <section ref={root}>
+      <div className="page-heading">
+        <div>
+          <h1>Calendar</h1>
+          {s.currentTime ? (
+            <LiveClock timezone={s.profile.timezone} serverTime={s.currentTime} />
+          ) : (
+            <small>
+              {longDate(s.today)} · {s.profile.timezone}
+            </small>
+          )}
+        </div>
+        <div className="row-actions">
+          {s.today >= s.semester.start && sessionControls}
+          <button className="secondary" onClick={() => open({ kind: 'connections' })}>
+            <Icon name="link" size={16} />
+            Connect or export
+          </button>
+          {!ended && (
+            <button disabled={busy} onClick={() => edit(eventDraft(s, 'commitment', undefined, target))}>
+              <Icon name="plus" />
+              Add event
+            </button>
+          )}
+        </div>
+      </div>
+      <div className="card calendar-panel">
+        <div className="calendar-tools">
+          <div className="row-actions">
+            <button aria-label="Previous dates" className="icon-only secondary" onClick={() => move(-1)}>
+              <Icon name="left" />
+            </button>
+            <button className="secondary" onClick={() => setDate(s.today)}>
+              Today
+            </button>
+            <button aria-label="Next dates" className="icon-only secondary" onClick={() => move(1)}>
+              <Icon name="right" />
+            </button>
+            <h2>{dateLabel(date, { month: 'long', year: 'numeric' })}</h2>
+          </div>
+          <div className="segments">
+            {views.map((v) => (
+              <button className="plain" aria-pressed={view === v} onClick={() => chooseView(v)} key={v}>
+                {v}
+              </button>
+            ))}
+          </div>
+        </div>
+        {view === 'Agenda' ? (
+          <div className="agenda">
+            {groups.map(({ day, entries }) => (
+              <section key={day}>
+                <button className="plain agenda-day" onClick={() => showDay(day)}>
+                  {dateLabel(day, { weekday: 'long', month: 'short', day: 'numeric' })}
+                  {day === s.today ? ' · Today' : ''}
+                  <Icon name="right" size={16} />
+                </button>
+                {entries.map((entry) => (
+                  <EntryRow {...{ entry, s, day, open }} key={entry.kind + entry.item.id} />
+                ))}
+                {!entries.length && (
+                  <p>{day < s.semester.start || day > s.semester.end ? 'Outside semester' : 'No events'}</p>
+                )}
+              </section>
+            ))}
+          </div>
+        ) : view === 'Month' ? (
+          <div className="month-scroll">
+            <div className="month-grid">
+              {week.map((day) => (
+                <b key={day}>{dateLabel(day, { weekday: 'short' })}</b>
+              ))}
+              {groups.map(({ day, entries }) => (
+                <div
+                  className={
+                    'month-cell ' +
+                    (day === s.today ? 'current' : '') +
+                    (day.slice(0, 7) !== date.slice(0, 7) ? ' adjacent' : '')
+                  }
+                  key={day}
+                >
+                  <button className="plain" aria-label={'View ' + longDate(day)} onClick={() => showDay(day)}>
+                    {Number(day.slice(-2))}
+                  </button>
+                  {entries.slice(0, 3).map(({ kind, item, start }) => {
+                    const c = 'courseId' in item ? s.courses.find((c) => c.id === item.courseId) : undefined;
+                    const title =
+                      (start ? time(start, s.profile.timezone) + ' · ' : '') +
+                      (c ? c.code + ' · ' : '') +
+                      item.title;
+                    return (
+                      <button
+                        key={kind + item.id}
+                        style={tint(c)}
+                        className="plain month-entry"
+                        title={title}
+                        onClick={() => edit(eventDraft(s, kind, item.id, day))}
+                      >
+                        {title}
+                      </button>
+                    );
+                  })}
+                  {entries.length > 3 && (
+                    <button className="text-button" onClick={() => showDay(day)}>
+                      +{entries.length - 3} more
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <>
+            {flexible.length > 0 && (
+              <details className="flexible">
+                <summary>Flexible study ({flexible.length})</summary>
+                {flexible.map(({ day, entry }) => (
+                  <div key={entry.item.id}>
+                    <small>{dateLabel(day)}</small>
+                    <EntryRow {...{ entry, s, day, open }} />
+                  </div>
+                ))}
+              </details>
+            )}
+            <HourlyCalendar
+              s={s}
+              days={days}
+              onEdit={edit}
+              onPlace={(draft) =>
+                void save(() => saveCalendarPlacement(s, draft, services), 'Calendar updated.').catch(() => {})
+              }
+              saving={busy}
+            />
+          </>
+        )}
+      </div>
+    </section>
+  );
 }

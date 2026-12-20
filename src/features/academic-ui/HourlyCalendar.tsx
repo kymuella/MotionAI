@@ -54,6 +54,8 @@ function cleanTaskTitle(title: string): string {
 }
 
 export function HourlyCalendar({ s, days, onEdit, onPlace, saving=false }: { s: StudentContext; days: string[]; onEdit:(draft:EventDraft)=>void; onPlace:(draft:EventDraft)=>void; saving?:boolean }) {
+  const [showHours,setShowHours]=useState(false);
+  const now=s.currentTime?zonedParts(s.currentTime,s.profile.timezone):undefined;
   const scroll = useRef<HTMLDivElement>(null);
   const [expandedDay, setExpandedDay] = useState<string | null>(null);
   const [drop,setDrop]=useState<{day:string;minute:number}|null>(null);
@@ -77,15 +79,16 @@ export function HourlyCalendar({ s, days, onEdit, onPlace, saving=false }: { s: 
   );
 
   useEffect(() => {
-    const targetHour = Number.isFinite(earliestMinute) ? Math.max(6, Math.min(13, Math.floor(earliestMinute / 60) - 1)) : 8;
+    const targetHour = Number.isFinite(earliestMinute) ? Math.max(0, Math.floor(earliestMinute / 60) - 1) : 8;
     scroll.current?.scrollTo({ top: targetHour * 64 });
   }, [days[0], earliestMinute]);
 
   const hasDeadlines = days.some(day => s.assessments.some(a => a.dueDate === day));
 
   return (
-    <div className="hourly-calendar">
-      <p className="calendar-edit-hint">Drag an event to move it. Drag its top or bottom edge to shorten or extend it. Click for exact times. Changes save automatically. <span>Past and completed events keep their history.</span></p>
+    <>
+    <div className={'hourly-calendar'+(days.length===1?' one-day':'')}>
+      <p className="calendar-edit-hint">Select an event for details or notes. Drag to move or resize and save changes automatically.</p>
       <div className="hourly-head" style={grid}>
         <div className="timezone-label" title={s.profile.timezone}>{shortTz(s.profile.timezone)}</div>
         {days.map(day => (
@@ -111,7 +114,7 @@ export function HourlyCalendar({ s, days, onEdit, onPlace, saving=false }: { s: 
             return (
               <div className="deadline-cell" key={day}>
                 {first && (
-                  <article
+                  <button type="button" onClick={()=>onEdit(eventDraft(s,'assessment',first.id,day))}
                     data-motion-id={`Deadline:${first.id}`}
                     data-motion-version={JSON.stringify(first)}
                     className={`deadline-pill ${urgency}`}
@@ -119,11 +122,11 @@ export function HourlyCalendar({ s, days, onEdit, onPlace, saving=false }: { s: 
                     title={`${course?.name || ''} (${course?.code || ''}) · ${first.title}${firstTime ? ` · ${firstTime}` : ''} (${first.weightPercent}%) · Fixed deadline`}
                   >
                     <span className="deadline-title">
-                      <span aria-hidden="true">🔒</span> {course?.code} · {first.title}
+                      {course?.code} · {first.title}
                     </span>
                     <small>{firstTime ? `${firstTime} · ` : ''}{first.weightPercent}%{urgency === 'due-today' ? ' · Today' : urgency === 'overdue' ? ' · Check status' : ''}</small>
                     {s.eventNotes?.[`assessment:${first.id}`]&&<small className="event-note-preview" title={s.eventNotes[`assessment:${first.id}`]}>Note: {s.eventNotes[`assessment:${first.id}`]}</small>}
-                  </article>
+                  </button>
                 )}
                 {extra > 0 && (
                   <button
@@ -142,11 +145,11 @@ export function HourlyCalendar({ s, days, onEdit, onPlace, saving=false }: { s: 
                         ? `${fmtMin(zonedParts(a.start, s.profile.timezone).minute)}–${fmtMin(zonedParts(a.end, s.profile.timezone).minute)}`
                         : '';
                       return (
-                        <div key={a.id} className="deadline-popover-row">
+                        <button key={a.id} className="plain deadline-popover-row" onClick={()=>{setExpandedDay(null);onEdit(eventDraft(s,'assessment',a.id,day));}}>
                           <span style={{ color: c?.color }}>{c?.code}</span>
                           <strong>{a.title}</strong>
                           <small>{aTime ? `${aTime} · ` : ''}{a.weightPercent}%</small>
-                        </div>
+                        </button>
                       );
                     })}
                   </div>
@@ -175,6 +178,11 @@ export function HourlyCalendar({ s, days, onEdit, onPlace, saving=false }: { s: 
               {Array.from({ length: 24 }, (_, h) => (
                 <div className="hour-line" style={{ top: h * 64 }} key={h} />
               ))}
+              {showHours && day>=s.semester.start && day<=s.semester.end && s.availability.filter(a=>a.weekday===(new Date(day+'T12:00Z').getUTCDay()+6)%7+1).map(a=>{
+                const offset=(clock:string)=>{const [h,m]=clock.split(':').map(Number);return (h+m/60)*64};
+                return <div key={a.id} className="availability-mark" style={{top:offset(a.startTime),height:offset(a.endTime)-offset(a.startTime)}}/>;
+              })}
+              {now?.date===day&&<div className="now-line" aria-hidden="true" style={{top:now.minute/60*64}}/>}
               {blocks.map(x => {
                 const isCommitment = x.kind === 'Commitment';
                 const isAssessment = x.kind === 'Assessment';
@@ -208,7 +216,7 @@ export function HourlyCalendar({ s, days, onEdit, onPlace, saving=false }: { s: 
                 const tooltip = isCommitment
                   ? `${x.title} · ${timeRange} (${duration} min) · Protected commitment`
                   : isAssessment
-                    ? `🔒 ${course?.name || ''} (${course?.code || ''}) · ${x.title} · ${timeRange} · ${weightLabel} · Fixed assessment`
+                    ? `${course?.name || ''} (${course?.code || ''}) · ${x.title} · ${timeRange} · ${weightLabel} · Fixed assessment`
                     : `${course?.name || 'Study'} (${course?.code || ''}) · ${taskLabel} · ${timeRange} (${duration} min)${state === 'completed' ? ' · Completed' : state === 'unconfirmed' ? ' · Unconfirmed' : state === 'missed' ? ' · Skipped' : ''}`;
 
                 return (
@@ -246,17 +254,17 @@ export function HourlyCalendar({ s, days, onEdit, onPlace, saving=false }: { s: 
                       onPointerUp={e=>{e.stopPropagation();if(!e.currentTarget.hasPointerCapture(e.pointerId))return;e.currentTarget.releasePointerCapture(e.pointerId);const current=resizeLive.current;resizeLive.current=null;setResize(null);if(current&&(current.start!==x.start||current.end!==x.end)){suppressClick.current=true;place(eventDraft(s,kind,x.id),day,current.start,current.end-current.start);setTimeout(()=>{suppressClick.current=false;},0);}}}/>)}
                     {resize?.id===x.id&&resize.day===day&&<span className="event-resize-time">{fmtMin(resize.start)}–{fmtMin(resize.end)}</span>}
                     {tier === 'micro' && (
-                      <strong className="ev-line">{notes?`Note: ${notes}`:isFixed ? `🔒 ${primaryLabel}` : primaryLabel}</strong>
+                      <strong className="ev-line">{notes?`Note: ${notes}`:isFixed ? `${primaryLabel}` : primaryLabel}</strong>
                     )}
                     {tier === 'short' && (
                       <strong className="ev-line">
-                        {notes?`Note: ${notes}`:isAssessment ? `🔒 ${primaryLabel} · ${taskLabel}` : isCommitment ? `🔒 ${primaryLabel}` : `${primaryLabel} · ${duration}m`}
+                        {notes?`Note: ${notes}`:isAssessment ? `${primaryLabel} · ${taskLabel}` : isCommitment ? `${primaryLabel}` : `${primaryLabel} · ${duration}m`}
                       </strong>
                     )}
                     {tier === 'medium' && (
                       <>
                         <div className="ev-head">
-                          <strong className="ev-line">{isFixed ? `🔒 ${primaryLabel}` : primaryLabel}</strong>
+                          <strong className="ev-line">{isFixed ? `${primaryLabel}` : primaryLabel}</strong>
                           {isAssessment && weightLabel && <span className="ev-badge">{weightLabel}</span>}
                           {state === 'completed' && <span className="ev-badge done" aria-label="Completed">✓</span>}
                           {state === 'unconfirmed' && <span className="ev-badge unconf" aria-label="Unconfirmed">•</span>}
@@ -269,7 +277,7 @@ export function HourlyCalendar({ s, days, onEdit, onPlace, saving=false }: { s: 
                     {tier === 'long' && (
                       <>
                         <div className="ev-head">
-                          <strong className="ev-line">{isFixed ? `🔒 ${primaryLabel}` : primaryLabel}</strong>
+                          <strong className="ev-line">{isFixed ? `${primaryLabel}` : primaryLabel}</strong>
                           {isAssessment && weightLabel && <span className="ev-badge">{weightLabel}</span>}
                           {state === 'completed' && <span className="ev-badge done" aria-label="Completed">✓</span>}
                           {state === 'unconfirmed' && <span className="ev-badge unconf" aria-label="Unconfirmed">Unconfirmed</span>}
@@ -288,5 +296,10 @@ export function HourlyCalendar({ s, days, onEdit, onPlace, saving=false }: { s: 
         </div>
       </div>
     </div>
+    <div className="calendar-foot">
+      <label><input type="checkbox" checked={showHours} onChange={e=>setShowHours(e.target.checked)}/>Show study hours</label>
+      <small>{showHours&&!s.availability.length?'Set availability in Settings':s.profile.timezone}</small>
+    </div>
+    </>
   );
 }

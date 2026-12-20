@@ -1,16 +1,28 @@
+import { Icon } from './Icon';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { getVoiceActivity,sendVoiceCommand, type VoiceAssistantCard, type VoiceCommandResult } from '../../api';
+import {
+  getVoiceActivity,
+  sendVoiceCommand,
+  type VoiceAssistantCard,
+  type VoiceCommandResult,
+} from '../../api';
 import { CompanionDock, type CompanionState } from './Companion';
 import type { SessionRequest } from './StudySession';
 import type { ApplicationServices } from '../../../shared/services';
 import type { StudentContext } from '../../../shared/types';
-import {isVoiceOSShortcut,createDictationAutoSend} from './voiceShortcut';
-import {createReplyNarrator} from './replyNarration';
-import {requestsFullReply,spokenSummary,wantsDetailedNarration} from './spokenSummary';
-import {cleanVoiceTranscript} from '../../../shared/voiceTranscript';
-import {longDate,readableDates} from '../../../shared/displayTime';
-import {chatDayLabel,chatTime} from './chatTime';
-import {readConversation,writeConversation,CHAT_HISTORY_LIMIT,type ChatTurn,type ConversationMemory} from './conversationMemory';
+import { isVoiceOSShortcut, createDictationAutoSend } from './voiceShortcut';
+import { createReplyNarrator } from './replyNarration';
+import { requestsFullReply, spokenSummary, wantsDetailedNarration } from './spokenSummary';
+import { cleanVoiceTranscript } from '../../../shared/voiceTranscript';
+import { longDate, readableDates } from '../../../shared/displayTime';
+import { chatDayLabel, chatTime } from './chatTime';
+import {
+  readConversation,
+  writeConversation,
+  CHAT_HISTORY_LIMIT,
+  type ChatTurn,
+  type ConversationMemory,
+} from './conversationMemory';
 
 export interface Recognition {
   continuous: boolean;
@@ -23,29 +35,51 @@ export interface Recognition {
   stop(): void;
   abort(): void;
 }
-type SpeechWindow = Window & { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition };
-export function cleanVoiceHistory(turns:ChatTurn[]){
- const history:ChatTurn[]=[];let discarded=false;
- for(const turn of turns){
-  if(turn.role==='user'){const text=cleanVoiceTranscript(turn.text);discarded=!text;if(text)history.push({...turn,text});}
-  else if(!discarded)history.push(turn);
- }
- return {history,discarded};
+type SpeechWindow = Window & {
+  SpeechRecognition?: new () => Recognition;
+  webkitSpeechRecognition?: new () => Recognition;
+};
+export function cleanVoiceHistory(turns: ChatTurn[]) {
+  const history: ChatTurn[] = [];
+  let discarded = false;
+  for (const turn of turns) {
+    if (turn.role === 'user') {
+      const text = cleanVoiceTranscript(turn.text);
+      discarded = !text;
+      if (text) history.push({ ...turn, text });
+    } else if (!discarded) history.push(turn);
+  }
+  return { history, discarded };
 }
 
 // Each recording owns its listeners and builds text only from that recording's results.
-export function bindRecognition(rec: Recognition, callbacks: { text: (text: string) => void; end: () => void; error: (error: string) => void }) {
+export function bindRecognition(
+  rec: Recognition,
+  callbacks: { text: (text: string) => void; end: () => void; error: (error: string) => void }
+) {
   let active = true;
-  rec.onresult = e => {
+  rec.onresult = (e) => {
     if (!active) return;
     const final: string[] = [];
     const interim: string[] = [];
-    Array.from(e.results).forEach(result => (result.isFinal ? final : interim).push(result[0].transcript.trim()));
+    Array.from(e.results).forEach((result) =>
+      (result.isFinal ? final : interim).push(result[0].transcript.trim())
+    );
     callbacks.text([...final, ...interim].filter(Boolean).join(' '));
   };
-  rec.onend = () => { if (active) callbacks.end(); };
-  rec.onerror = e => { if (active) callbacks.error(e.error); };
-  return () => { active = false; rec.onresult = null; rec.onend = null; rec.onerror = null; rec.abort(); };
+  rec.onend = () => {
+    if (active) callbacks.end();
+  };
+  rec.onerror = (e) => {
+    if (active) callbacks.error(e.error);
+  };
+  return () => {
+    active = false;
+    rec.onresult = null;
+    rec.onend = null;
+    rec.onerror = null;
+    rec.abort();
+  };
 }
 
 function formatDuration(mins: number): string {
@@ -74,16 +108,22 @@ interface ProactiveReminder {
 
 function pickProactiveReminder(ctx: StudentContext): ProactiveReminder | null {
   const candidates = ctx.assessments
-    .filter(a => a.gradePercent === null)
-    .map(a => {
+    .filter((a) => a.gradePercent === null && a.dueDate >= ctx.today)
+    .map((a) => {
       const daysUntil = diffDays(ctx.today, a.dueDate);
-      const windowTag = daysUntil < 0 ? 'overdue' : daysUntil === 0 ? '0d' : daysUntil <= 1 ? '1d' : daysUntil <= 3 ? '3d' : null;
+      const windowTag = daysUntil === 0 ? '0d' : daysUntil <= 1 ? '1d' : daysUntil <= 3 ? '3d' : null;
       if (!windowTag) return null;
-      const course = ctx.courses.find(c => c.id === a.courseId);
+      const course = ctx.courses.find((c) => c.id === a.courseId);
       if (!course) return null;
       const key = `motion-rem:${ctx.profile.id}:${ctx.semester.id}:${a.id}:${windowTag}`;
-      try { if (localStorage.getItem(key)) return null; } catch {}
-      const urgencyScore = (daysUntil <= 0 ? 100 : (4 - daysUntil) * 25) + a.weightPercent + Math.max(0, course.targetGrade - course.currentGrade) + (5 - course.confidence) * 8;
+      try {
+        if (localStorage.getItem(key)) return null;
+      } catch {}
+      const urgencyScore =
+        (daysUntil <= 0 ? 100 : (4 - daysUntil) * 25) +
+        a.weightPercent +
+        Math.max(0, course.targetGrade - course.currentGrade) +
+        (5 - course.confidence) * 8;
       return {
         key,
         urgencyScore,
@@ -95,7 +135,7 @@ function pickProactiveReminder(ctx: StudentContext): ProactiveReminder | null {
         daysUntil,
         weightPercent: a.weightPercent,
         currentGrade: course.currentGrade,
-        targetGrade: course.targetGrade
+        targetGrade: course.targetGrade,
       };
     })
     .filter((x): x is ProactiveReminder & { urgencyScore: number } => !!x)
@@ -105,7 +145,48 @@ function pickProactiveReminder(ctx: StudentContext): ProactiveReminder | null {
 }
 
 function StructuredCard({ card }: { card: VoiceAssistantCard }) {
-  if(card.kind==='agenda')return <section className="ai-agenda-card"><header className="ai-card-header"><strong>{card.title}</strong><span className="ai-card-sub">{readableDates(card.dateLabel)}</span></header><div className="ai-agenda-list">{card.events.map(item=><article className="ai-agenda-event" style={{borderLeftColor:item.color}} key={item.id}><div className="ai-agenda-time">{item.time}<span>{item.status}</span></div><div><strong>{item.course}</strong><p>{item.title}</p><small>{readableDates(item.detail)}</small></div></article>)}</div>{!card.events.length&&<p className="quiet">No timed events in this range.</p>}{card.flexible.length>0&&<section className="ai-flexible-tasks"><h4>Flexible study · choose your time</h4>{card.flexible.map(item=><article key={item.id}><i className="course-dot" style={{background:item.color}}/><div><strong>{item.course} · {item.title}</strong><small>{item.detail}</small></div></article>)}</section>}{card.moreCount>0&&<small className="ai-more">{card.moreCount} more items on your calendar</small>}</section>;
+  if (card.kind === 'agenda')
+    return (
+      <section className="ai-agenda-card">
+        <header className="ai-card-header">
+          <strong>{card.title}</strong>
+          <span className="ai-card-sub">{readableDates(card.dateLabel)}</span>
+        </header>
+        <div className="ai-agenda-list">
+          {card.events.map((item) => (
+            <article className="ai-agenda-event" style={{ borderLeftColor: item.color }} key={item.id}>
+              <div className="ai-agenda-time">
+                {item.time}
+                <span>{item.status}</span>
+              </div>
+              <div>
+                <strong>{item.course}</strong>
+                <p>{item.title}</p>
+                <small>{readableDates(item.detail)}</small>
+              </div>
+            </article>
+          ))}
+        </div>
+        {!card.events.length && <p className="quiet">No timed events in this range.</p>}
+        {card.flexible.length > 0 && (
+          <section className="ai-flexible-tasks">
+            <h4>Flexible study · choose your time</h4>
+            {card.flexible.map((item) => (
+              <article key={item.id}>
+                <i className="course-dot" style={{ background: item.color }} />
+                <div>
+                  <strong>
+                    {item.course} · {item.title}
+                  </strong>
+                  <small>{item.detail}</small>
+                </div>
+              </article>
+            ))}
+          </section>
+        )}
+        {card.moreCount > 0 && <small className="ai-more">{card.moreCount} more items on your calendar</small>}
+      </section>
+    );
   if (card.kind === 'briefing') {
     return (
       <div className="ai-briefing-card">
@@ -115,16 +196,24 @@ function StructuredCard({ card }: { card: VoiceAssistantCard }) {
         </div>
         <div className="ai-briefing-stats">
           <span>{formatDuration(card.plannedMinutes)} planned</span>
-          <span>{card.sessionCount} {card.sessionCount === 1 ? 'session' : 'sessions'}</span>
+          <span>
+            {card.sessionCount} {card.sessionCount === 1 ? 'session' : 'sessions'}
+          </span>
         </div>
         {card.focus.length > 0 && (
           <div className="ai-card-section">
             <span className="ai-section-label">Your focus today</span>
             <ul>
               {card.focus.map((item, idx) => (
-                <li className="ai-focus-row" style={{borderLeftColor:item.color}} key={idx}>
+                <li className="ai-focus-row" style={{ borderLeftColor: item.color }} key={idx}>
                   <i className="course-dot" style={{ background: item.color }} />
-                  <span><strong>{item.course}</strong><small>{item.title}</small><small>{item.time} · {item.durationMinutes} min</small></span>
+                  <span>
+                    <strong>{item.course}</strong>
+                    <small>{item.title}</small>
+                    <small>
+                      {item.time} · {item.durationMinutes} min
+                    </small>
+                  </span>
                 </li>
               ))}
             </ul>
@@ -136,7 +225,21 @@ function StructuredCard({ card }: { card: VoiceAssistantCard }) {
             <small>{readableDates(card.watchOut.detail)}</small>
           </div>
         )}
-        {card.deadlines.length>0&&<section className="ai-upcoming-deadlines"><h4>Coming up</h4>{card.deadlines.map((d,i)=><div key={i}><strong>{d.course} · {d.title}</strong><small>{longDate(d.dueDate)} · {d.weightPercent}% of grade</small></div>)}</section>}
+        {card.deadlines.length > 0 && (
+          <section className="ai-upcoming-deadlines">
+            <h4>Coming up</h4>
+            {card.deadlines.map((d, i) => (
+              <div key={i}>
+                <strong>
+                  {d.course} · {d.title}
+                </strong>
+                <small>
+                  {longDate(d.dueDate)} · {d.weightPercent}% of grade
+                </small>
+              </div>
+            ))}
+          </section>
+        )}
       </div>
     );
   }
@@ -145,14 +248,18 @@ function StructuredCard({ card }: { card: VoiceAssistantCard }) {
     <div className="ai-proposal-card">
       <div className="ai-card-header">
         <strong>{card.headline}</strong>
-        <span className={`ai-pill ${card.severity}`}>{card.status === 'applied' ? 'Applied' : card.severity}</span>
+        <span className={`ai-pill ${card.severity}`}>
+          {card.status === 'applied' ? 'Applied' : card.severity}
+        </span>
       </div>
       {card.changes.length > 0 && (
         <ul>
           {card.changes.map((c, idx) => (
             <li key={idx}>
               <strong>{c.course}</strong> · {c.session}
-              <small>{readableDates(c.from)} → {readableDates(c.to)}</small>
+              <small>
+                {readableDates(c.from)} → {readableDates(c.to)}
+              </small>
             </li>
           ))}
         </ul>
@@ -171,10 +278,11 @@ export function VoiceExperience({
   busy,
   onClose,
   onOpen,
+  showCompanion = false,
   active = true,
   sessionRequest,
   onSessionComplete,
-  sessionEnding = false
+  sessionEnding = false,
 }: {
   context: StudentContext;
   services: ApplicationServices;
@@ -182,6 +290,7 @@ export function VoiceExperience({
   busy: boolean;
   onClose: () => void;
   onOpen?: () => void;
+  showCompanion?: boolean;
   active?: boolean;
   sessionRequest?: SessionRequest | null;
   onSessionComplete?: () => void;
@@ -192,49 +301,99 @@ export function VoiceExperience({
   const [text, setText] = useState('');
   const [status, setStatus] = useState('Ready');
   const [level, setLevel] = useState(0);
-  const [inputMode,setInputMode]=useState<'voiceos'|'browser'>('voiceos');
-  const [shortcutHeld,setShortcutHeld]=useState(false);
-  const [modifiers,setModifiers]=useState({ctrl:false,shift:false,alt:false});
-  const [sentText,setSentText]=useState('');
-  const transcript=useRef<HTMLTextAreaElement>(null);
-  const shortcutLatch=useRef(false);
-  const autoSendCancelled=useRef(false);
+  const [inputMode, setInputMode] = useState<'voiceos' | 'browser'>('voiceos');
+  const [shortcutHeld, setShortcutHeld] = useState(false);
+
+  const transcript = useRef<HTMLTextAreaElement>(null);
+  const shortcutLatch = useRef(false);
+  const autoSendCancelled = useRef(false);
   const [editorOpen, setEditorOpen] = useState(false);
-  const [agentMode,setAgentMode]=useState(false);
+  const [agentMode, setAgentMode] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [rescheduling, setRescheduling] = useState(false);
   const memoryKey = `motion-conversation:${context.profile.id}:${context.semester.id}`;
   const [memory] = useState<ConversationMemory>(() => {
     try {
-      const saved = readConversation(memoryKey,localStorage,sessionStorage);
-      if (saved?.id && Array.isArray(saved.history)) {const cleaned=cleanVoiceHistory(saved.history);return {...saved,history:cleaned.history,response:cleaned.discarded?null:saved.response};}
+      const saved = readConversation(memoryKey, localStorage, sessionStorage);
+      if (saved?.id && Array.isArray(saved.history)) {
+        const cleaned = cleanVoiceHistory(saved.history);
+        return { ...saved, history: cleaned.history, response: cleaned.discarded ? null : saved.response };
+      }
     } catch {}
     return { id: crypto.randomUUID(), history: [] };
   });
   const [response, setResponse] = useState<VoiceCommandResult | null>(memory.response || null);
   const [history, setHistory] = useState<ChatTurn[]>(memory.history);
-  const [visibleHistory,setVisibleHistory]=useState(40);
-  const [historySaveError,setHistorySaveError]=useState(false);
+  const [visibleHistory, setVisibleHistory] = useState(40);
+  const [historySaveError, setHistorySaveError] = useState(false);
   const [error, setError] = useState('');
   const [celebrating, setCelebrating] = useState(false);
   const [speaking, setSpeaking] = useState(false);
-  const [spokenReplies,setSpokenReplies]=useState(()=>{try{return localStorage.getItem('motion-spoken-replies')!=='off';}catch{return true;}});
-  const [speechError,setSpeechError]=useState('');
-  const [voices,setVoices]=useState<SpeechSynthesisVoice[]>([]);
-  const [voiceURI,setVoiceURI]=useState(()=>{try{return (/^(male|Google UK English Male)$/i.test(localStorage.getItem('motion-reply-voice')||'')?'male':'female');}catch{return '';}});
-  const [speechRate,setSpeechRate]=useState(()=>{try{const n=Number(localStorage.getItem('motion-reply-speed'));return n>=0.8&&n<=1.2?n:0.96;}catch{return 0.96;}});
-  const selectedVoice=voices.find(v=>v.name===(voiceURI==='male'?'Google UK English Male':'Google US English'));
-  const narrator=useMemo(()=>typeof window!=='undefined'&&'speechSynthesis' in window&&'SpeechSynthesisUtterance' in window
-    ?createReplyNarrator(window.speechSynthesis,text=>new SpeechSynthesisUtterance(text),setSpeaking,()=>setSpeechError('Audio unavailable. Tap Read summary or Read details to retry.')):null,[]);
-  useEffect(()=>()=>narrator?.stop(),[narrator]);
-  useEffect(()=>{if(!('speechSynthesis' in window))return;const load=()=>setVoices(window.speechSynthesis.getVoices().filter(v=>/^en\b/i.test(v.lang)));load();window.speechSynthesis.addEventListener('voiceschanged',load);return()=>window.speechSynthesis.removeEventListener('voiceschanged',load);},[]);
-  useEffect(()=>{try{localStorage.setItem('motion-reply-voice',voiceURI);localStorage.setItem('motion-reply-speed',String(speechRate));}catch{}},[voiceURI,speechRate]);
-  useEffect(()=>{try{localStorage.setItem('motion-spoken-replies',spokenReplies?'on':'off');}catch{}if(!spokenReplies)narrator?.stop();},[spokenReplies,narrator]);
+  const [spokenReplies, setSpokenReplies] = useState(() => {
+    try {
+      return localStorage.getItem('motion-spoken-replies') === 'on';
+    } catch {
+      return false;
+    }
+  });
+  const [speechError, setSpeechError] = useState('');
+  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const [voiceURI, setVoiceURI] = useState(() => {
+    try {
+      return localStorage.getItem('motion-reply-voice') || 'female';
+    } catch {
+      return '';
+    }
+  });
+  const [speechRate, setSpeechRate] = useState(() => {
+    try {
+      const n = Number(localStorage.getItem('motion-reply-speed'));
+      return n >= 0.8 && n <= 1.2 ? n : 0.96;
+    } catch {
+      return 0.96;
+    }
+  });
+  const selectedVoice =
+    voices.find((v) => v.name === (voiceURI === 'male' ? 'Google UK English Male' : 'Google US English')) ||
+    voices.find((v) => v.name === voiceURI) ||
+    voices[0];
+  const narrator = useMemo(
+    () =>
+      typeof window !== 'undefined' && 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window
+        ? createReplyNarrator(
+            window.speechSynthesis,
+            (text) => new SpeechSynthesisUtterance(text),
+            setSpeaking,
+            () => setSpeechError('Audio unavailable. Tap Read summary or Read details to retry.')
+          )
+        : null,
+    []
+  );
+  useEffect(() => () => narrator?.stop(), [narrator]);
+  useEffect(() => {
+    if (!('speechSynthesis' in window)) return;
+    const load = () => setVoices(window.speechSynthesis.getVoices().filter((v) => /^en\b/i.test(v.lang)));
+    load();
+    window.speechSynthesis.addEventListener('voiceschanged', load);
+    return () => window.speechSynthesis.removeEventListener('voiceschanged', load);
+  }, []);
+  useEffect(() => {
+    try {
+      localStorage.setItem('motion-reply-voice', voiceURI);
+      localStorage.setItem('motion-reply-speed', String(speechRate));
+    } catch {}
+  }, [voiceURI, speechRate]);
+  useEffect(() => {
+    try {
+      localStorage.setItem('motion-spoken-replies', spokenReplies ? 'on' : 'off');
+    } catch {}
+    if (!spokenReplies) narrator?.stop();
+  }, [spokenReplies, narrator]);
   const [dismissedKey, setDismissedKey] = useState('');
 
   const seenRequest = useRef(0);
   const ending = useRef(false);
-  const autoDay = useRef('');
+  const panel = useRef<HTMLDialogElement>(null);
   const previousSchedule = useRef(JSON.stringify(context.sessions));
   const conversationBottom = useRef<HTMLDivElement>(null);
   const conversationId = useRef(memory.id);
@@ -247,14 +406,22 @@ export function VoiceExperience({
   const epoch = useRef(0);
   const startingRef = useRef(false);
   const processingRef = useRef(false);
-  const busyLatest=useRef(busy);busyLatest.current=busy;
-  const submitLatest=useRef<(command:string)=>void>(()=>{});
-  submitLatest.current=command=>{void submit(command);};
-  const dictationAutoSend=useMemo(()=>createDictationAutoSend(command=>{
-    if(!alive.current||processingRef.current||busyLatest.current)return false;
-    submitLatest.current(command);return true;
-  }),[]);
-  useEffect(()=>()=>dictationAutoSend.cancel(),[dictationAutoSend]);
+  const busyLatest = useRef(busy);
+  busyLatest.current = busy;
+  const submitLatest = useRef<(command: string) => void>(() => {});
+  submitLatest.current = (command) => {
+    void submit(command);
+  };
+  const dictationAutoSend = useMemo(
+    () =>
+      createDictationAutoSend((command) => {
+        if (!alive.current || processingRef.current || busyLatest.current) return false;
+        submitLatest.current(command);
+        return true;
+      }),
+    []
+  );
+  useEffect(() => () => dictationAutoSend.cancel(), [dictationAutoSend]);
 
   const reminder = useMemo(() => {
     const picked = pickProactiveReminder(context);
@@ -262,13 +429,15 @@ export function VoiceExperience({
   }, [context, dismissedKey]);
 
   function dismissReminder(key: string) {
-    try { localStorage.setItem(key, 'dismissed'); } catch {}
+    try {
+      localStorage.setItem(key, 'dismissed');
+    } catch {}
     setDismissedKey(key);
   }
 
   function release() {
     cancelAnimationFrame(frame.current);
-    stream.current?.getTracks().forEach(t => t.stop());
+    stream.current?.getTracks().forEach((t) => t.stop());
     stream.current = null;
     void audio.current?.close().catch(() => {});
     audio.current = null;
@@ -289,53 +458,121 @@ export function VoiceExperience({
   }
   useEffect(() => {
     alive.current = true;
-    return () => { alive.current = false; endRecording(); };
+    return () => {
+      alive.current = false;
+      endRecording();
+    };
   }, []);
-  useEffect(() => { if (!active) endRecording(); }, [active]);
+  useEffect(() => {
+    if (!active) endRecording();
+  }, [active]);
 
-  function prepareVoiceOS(clear=false){
-    if(processingRef.current||busy)return;
+  function prepareVoiceOS(clear = false) {
+    if (processingRef.current || busy) return;
     narrator?.stop();
     dictationAutoSend.cancel();
-    autoSendCancelled.current=false;
-    endRecording();setAgentMode(false);setInputMode('voiceos');setEditorOpen(true);
-    if(clear){setText('');setSentText('');}
-    if(!active)onOpen?.();
+    autoSendCancelled.current = false;
+    endRecording();
+    setAgentMode(false);
+    setInputMode('voiceos');
+    setEditorOpen(true);
+    if (clear) {
+      setText('');
+    }
+    if (!active) onOpen?.();
     setStatus('Ready for VoiceOS');
-    requestAnimationFrame(()=>transcript.current?.focus({preventScroll:true}));
+    requestAnimationFrame(() => transcript.current?.focus({ preventScroll: true }));
   }
-  useEffect(()=>{if(active){autoSendCancelled.current=false;setInputMode('voiceos');setEditorOpen(true);requestAnimationFrame(()=>transcript.current?.focus({preventScroll:true}));}},[active]);
-  useEffect(()=>{if(!editorOpen)return;const focusFrame=requestAnimationFrame(()=>transcript.current?.focus({preventScroll:true}));return()=>cancelAnimationFrame(focusFrame);},[editorOpen]);
-  useEffect(()=>{
-    function releaseShortcut(){if(shortcutLatch.current)dictationAutoSend.release();shortcutLatch.current=false;setShortcutHeld(false);}
-    function down(event:KeyboardEvent){
-      setModifiers({ctrl:event.ctrlKey,shift:event.shiftKey,alt:event.altKey});
-      if((event.key==='Control'||event.key==='Alt')&&event.ctrlKey&&event.altKey&&!event.shiftKey&&!event.repeat){narrator?.stop();endRecording();setAgentMode(true);setEditorOpen(true);if(!active)onOpen?.();}
-      if(event.key==='Escape'){narrator?.stop();autoSendCancelled.current=true;dictationAutoSend.cancel();shortcutLatch.current=false;setShortcutHeld(false);return;}
-      if(!isVoiceOSShortcut(event)||shortcutLatch.current||processingRef.current||busy)return;
+  useEffect(() => {
+    if (active) {
+      autoSendCancelled.current = false;
+      setInputMode('voiceos');
+      setEditorOpen(true);
+      requestAnimationFrame(() => transcript.current?.focus({ preventScroll: true }));
+    }
+  }, [active]);
+  useEffect(() => {
+    if (!editorOpen) return;
+    const focusFrame = requestAnimationFrame(() => transcript.current?.focus({ preventScroll: true }));
+    return () => cancelAnimationFrame(focusFrame);
+  }, [editorOpen]);
+  useEffect(() => {
+    function releaseShortcut() {
+      if (shortcutLatch.current) dictationAutoSend.release();
+      shortcutLatch.current = false;
+      setShortcutHeld(false);
+    }
+    function down(event: KeyboardEvent) {
+      if (document.querySelector('dialog[open]:not(.assistant-panel)')) return;
+
+      if (
+        (event.key === 'Control' || event.key === 'Alt') &&
+        event.ctrlKey &&
+        event.altKey &&
+        !event.shiftKey &&
+        !event.repeat
+      ) {
+        narrator?.stop();
+        endRecording();
+        setAgentMode(true);
+        setEditorOpen(true);
+        if (!active) onOpen?.();
+      }
+      if (event.key === 'Escape') {
+        narrator?.stop();
+        autoSendCancelled.current = true;
+        dictationAutoSend.cancel();
+        shortcutLatch.current = false;
+        setShortcutHeld(false);
+        return;
+      }
+      if (!isVoiceOSShortcut(event) || shortcutLatch.current || processingRef.current || busy) return;
       // Dictation into course/settings fields must keep its original target.
-      const target=event.target;
-      if(target instanceof Element&&target.closest('input,textarea,[contenteditable="true"]')&&target!==transcript.current)return;
-      shortcutLatch.current=true;prepareVoiceOS(true);dictationAutoSend.arm();setShortcutHeld(true);
+      const target = event.target;
+      if (
+        target instanceof Element &&
+        target.closest('input,textarea,[contenteditable="true"]') &&
+        target !== transcript.current
+      )
+        return;
+      shortcutLatch.current = true;
+      prepareVoiceOS(true);
+      dictationAutoSend.arm();
+      setShortcutHeld(true);
       // Let VoiceOS receive its OS shortcut. This does not launch or record audio in the browser.
     }
-    function up(event:KeyboardEvent){setModifiers({ctrl:event.ctrlKey,shift:event.shiftKey,alt:event.altKey});if(event.key==='Control'||event.key==='Shift')releaseShortcut();}
-    function blur(){setModifiers({ctrl:false,shift:false,alt:false});releaseShortcut();}
-    window.addEventListener('keydown',down);window.addEventListener('keyup',up);window.addEventListener('blur',blur);
-    return()=>{window.removeEventListener('keydown',down);window.removeEventListener('keyup',up);window.removeEventListener('blur',blur);};
-  },[active,busy]);
+    function up(event: KeyboardEvent) {
+      if (event.key === 'Control' || event.key === 'Shift') releaseShortcut();
+    }
+    function blur() {
+      releaseShortcut();
+    }
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    window.addEventListener('blur', blur);
+    return () => {
+      window.removeEventListener('keydown', down);
+      window.removeEventListener('keyup', up);
+      window.removeEventListener('blur', blur);
+    };
+  }, [active, busy]);
 
   async function start() {
     if (startingRef.current || recognition.current || processingRef.current) return;
     narrator?.stop();
     endRecording();
     dictationAutoSend.cancel();
-    setAgentMode(false);setInputMode('browser');setShortcutHeld(false);
-    setSentText('');
-    setText('');
+    setAgentMode(false);
+    setInputMode('browser');
+    setShortcutHeld(false);
+
     setEditorOpen(true);
-    const Constructor = (window as SpeechWindow).SpeechRecognition || (window as SpeechWindow).webkitSpeechRecognition;
-    if (!Constructor) { setStatus('Speech unavailable - type above'); return; }
+    const Constructor =
+      (window as SpeechWindow).SpeechRecognition || (window as SpeechWindow).webkitSpeechRecognition;
+    if (!Constructor) {
+      setStatus('Speech unavailable - type above');
+      return;
+    }
     const attempt = ++epoch.current;
     startingRef.current = true;
     setStarting(true);
@@ -343,12 +580,19 @@ export function VoiceExperience({
     setStatus('Connecting microphone...');
     try {
       const media = await navigator.mediaDevices.getUserMedia({ audio: true });
-      if (!alive.current || attempt !== epoch.current) { media.getTracks().forEach(t => t.stop()); return; }
+      if (!alive.current || attempt !== epoch.current) {
+        media.getTracks().forEach((t) => t.stop());
+        return;
+      }
       stream.current = media;
       const ac = new AudioContext();
       audio.current = ac;
       await ac.resume();
-      if (!alive.current || attempt !== epoch.current) { media.getTracks().forEach(t => t.stop()); void ac.close().catch(() => {}); return; }
+      if (!alive.current || attempt !== epoch.current) {
+        media.getTracks().forEach((t) => t.stop());
+        void ac.close().catch(() => {});
+        return;
+      }
       const analyser = ac.createAnalyser();
       analyser.fftSize = 256;
       ac.createMediaStreamSource(media).connect(analyser);
@@ -367,9 +611,12 @@ export function VoiceExperience({
       rec.continuous = true;
       rec.interimResults = true;
       detach.current = bindRecognition(rec, {
-        text: words => { if (alive.current && attempt === epoch.current) setText(cleanVoiceTranscript(words)); },
-        error: reason => endRecording(`Microphone: ${reason}`),
-        end: () => endRecording('Stopped')
+        text: (words) => {
+          if (alive.current && attempt === epoch.current)
+            setText([text.trim(), cleanVoiceTranscript(words)].filter(Boolean).join(' '));
+        },
+        error: (reason) => endRecording(`Microphone: ${reason}`),
+        end: () => endRecording('Stopped'),
       });
       rec.start();
       startingRef.current = false;
@@ -377,20 +624,27 @@ export function VoiceExperience({
       setListening(true);
       setStatus('Listening');
     } catch (e) {
-      if (alive.current && attempt === epoch.current) endRecording(e instanceof Error ? e.message : 'Microphone unavailable');
+      if (alive.current && attempt === epoch.current)
+        endRecording(e instanceof Error ? e.message : 'Microphone unavailable');
     }
   }
 
   async function submit(command = text.trim()) {
-    const commandAt=Date.now();
-    command=cleanVoiceTranscript(command);
+    const commandAt = Date.now();
+    command = cleanVoiceTranscript(command);
     if (!command || busy || processingRef.current) return;
     narrator?.stop();
     dictationAutoSend.cancel();
-    if(response&&requestsFullReply(command)){
-      setHistory(prev=>[...prev.slice(-(CHAT_HISTORY_LIMIT-2)),{role:'user',text:command,at:commandAt},{role:'assistant',text:response.reply,at:Date.now()}]);
-      setText(command);setSentText(command);setError('');
-      if(selectedVoice)narrator?.speak(readableDates(response.reply,context.profile.timezone),selectedVoice,speechRate);
+    if (response && requestsFullReply(command)) {
+      setHistory((prev) => [
+        ...prev.slice(-(CHAT_HISTORY_LIMIT - 2)),
+        { role: 'user', text: command, at: commandAt },
+        { role: 'assistant', text: response.reply, at: Date.now() },
+      ]);
+      setText('');
+      setError('');
+      if (selectedVoice)
+        narrator?.speak(readableDates(response.reply, context.profile.timezone), selectedVoice, speechRate);
       return;
     }
     processingRef.current = true;
@@ -400,11 +654,19 @@ export function VoiceExperience({
     try {
       const result = await sendVoiceCommand({ text: command, sessionId: conversationId.current });
       if (!alive.current) return;
-      setHistory(prev => [...prev.slice(-(CHAT_HISTORY_LIMIT-2)), { role: 'user', text: command,at:commandAt }, { role: 'assistant', text: result.reply,at:Date.now(), ...(result.card ? { card: result.card } : {}) }]);
+      setHistory((prev) => [
+        ...prev.slice(-(CHAT_HISTORY_LIMIT - 2)),
+        { role: 'user', text: command, at: commandAt },
+        {
+          role: 'assistant',
+          text: result.reply,
+          at: Date.now(),
+          ...(result.card ? { card: result.card } : {}),
+        },
+      ]);
       setResponse(result);
-      received(result,wantsDetailedNarration(command));
-      setText(command);
-      setSentText(command);
+      received(result, wantsDetailedNarration(command));
+      setText((previous) => (cleanVoiceTranscript(previous) === command ? '' : previous));
       if (result.mutated) run(() => Promise.resolve());
     } catch (e) {
       if (!alive.current) return;
@@ -438,11 +700,20 @@ export function VoiceExperience({
       });
       if (!alive.current || !result) return;
       const finalResult = result as VoiceCommandResult;
-      setHistory(prev => {
-        const cleaned = tool === 'approve_schedule_change'
-          ? prev.filter(t => !(t.card?.kind === 'proposal' && t.card.status === 'pending'))
-          : prev;
-        return [...cleaned.slice(-(CHAT_HISTORY_LIMIT-1)), { role: 'assistant', text: finalResult.reply,at:Date.now(), ...(finalResult.card ? { card: finalResult.card } : {}) }];
+      setHistory((prev) => {
+        const cleaned =
+          tool === 'approve_schedule_change'
+            ? prev.filter((t) => !(t.card?.kind === 'proposal' && t.card.status === 'pending'))
+            : prev;
+        return [
+          ...cleaned.slice(-(CHAT_HISTORY_LIMIT - 1)),
+          {
+            role: 'assistant',
+            text: finalResult.reply,
+            at: Date.now(),
+            ...(finalResult.card ? { card: finalResult.card } : {}),
+          },
+        ];
       });
       setResponse(finalResult);
       received(finalResult);
@@ -460,31 +731,68 @@ export function VoiceExperience({
   }
 
   useEffect(() => {
-    try {setHistorySaveError(!writeConversation(memoryKey,{id:conversationId.current,history,response},localStorage));}catch{setHistorySaveError(true);}
+    try {
+      setHistorySaveError(
+        !writeConversation(memoryKey, { id: conversationId.current, history, response }, localStorage)
+      );
+    } catch {
+      setHistorySaveError(true);
+    }
   }, [history, response, memoryKey]);
 
-  useEffect(()=>{
-    let cursor:string|undefined,disposed=false,fetching=false;const controller=new AbortController();
-    async function poll(){
-      if(disposed||fetching)return;fetching=true;
-      try{
-        const activity=await getVoiceActivity(context.semester.id,cursor,controller.signal);
-        if(disposed)return;cursor=activity.cursor||'empty';
-        if(!activity.events.length)return;
-        setHistory(previous=>[...previous,...activity.events.map(({response:r,at})=>({role:'assistant' as const,text:r.reply,at:at??Date.now(),source:'voiceos' as const,...(r.card?{card:r.card}:{})}))].slice(-CHAT_HISTORY_LIMIT));
-        const latest=activity.events.at(-1)!.response;
-        if(!processingRef.current)setResponse(previous=>previous?.status==='needs_confirmation'?previous:latest);
-        setEditorOpen(true);
+  useEffect(() => {
+    let cursor: string | undefined,
+      disposed = false,
+      fetching = false;
+    const controller = new AbortController();
+    async function poll() {
+      if (disposed || fetching) return;
+      fetching = true;
+      try {
+        const activity = await getVoiceActivity(context.semester.id, cursor, controller.signal);
+        if (disposed) return;
+        cursor = activity.cursor || 'empty';
+        if (!activity.events.length) return;
+        setHistory((previous) =>
+          [
+            ...previous,
+            ...activity.events.map(({ response: r, at }) => ({
+              role: 'assistant' as const,
+              text: r.reply,
+              at: at ?? Date.now(),
+              source: 'voiceos' as const,
+              ...(r.card ? { card: r.card } : {}),
+            })),
+          ].slice(-CHAT_HISTORY_LIMIT)
+        );
+        const latest = activity.events.at(-1)!.response;
+        if (!processingRef.current)
+          setResponse((previous) => (previous?.status === 'needs_confirmation' ? previous : latest));
+        if (!document.querySelector('dialog[open]')) setEditorOpen(true);
         // VoiceOS is already narrating. Never replay these results with browser speech.
-      }catch{/* Native VoiceOS and academic polling continue independently. */}finally{fetching=false;}
+      } catch {
+        /* Native VoiceOS and academic polling continue independently. */
+      } finally {
+        fetching = false;
+      }
     }
-    void poll();const timer=setInterval(()=>void poll(),2000);
-    return()=>{disposed=true;controller.abort();clearInterval(timer);};
-  },[context.semester.id]);
+    void poll();
+    const timer = setInterval(() => void poll(), 2000);
+    return () => {
+      disposed = true;
+      controller.abort();
+      clearInterval(timer);
+    };
+  }, [context.semester.id]);
 
-  function received(result: VoiceCommandResult,details=false) {
+  function received(result: VoiceCommandResult, details = false) {
     setSpeechError('');
-    if(spokenReplies&&!agentMode&&selectedVoice)narrator?.speak(readableDates(details?result.reply:spokenSummary(result),context.profile.timezone),selectedVoice,speechRate);
+    if (spokenReplies && !agentMode && selectedVoice)
+      narrator?.speak(
+        readableDates(details ? result.reply : spokenSummary(result), context.profile.timezone),
+        selectedVoice,
+        speechRate
+      );
     if (result.mutated) setCelebrating(true);
     if ((ending.current || sessionEnding) && result.mutated && result.tool === 'submit_check_in') {
       ending.current = false;
@@ -507,18 +815,26 @@ export function VoiceExperience({
   }, [context.sessions]);
 
   useEffect(() => {
-    const pane=conversationBottom.current?.parentElement,latest=conversationBottom.current?.previousElementSibling;
-    if(pane)pane.scrollTo({
-      top:latest?pane.scrollTop+latest.getBoundingClientRect().top-pane.getBoundingClientRect().top:pane.scrollHeight,
-      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
-    });
+    const pane = conversationBottom.current?.parentElement,
+      latest = conversationBottom.current?.previousElementSibling;
+    if (pane)
+      pane.scrollTo({
+        top: latest
+          ? pane.scrollTop + latest.getBoundingClientRect().top - pane.getBoundingClientRect().top
+          : pane.scrollHeight,
+        behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+      });
   }, [history, processing, editorOpen]);
 
   useEffect(() => {
     if (processing || busy || !sessionRequest || seenRequest.current === sessionRequest.id) return;
     seenRequest.current = sessionRequest.id;
+    setAgentMode(false);
     setEditorOpen(true);
-    if (sessionRequest.kind === 'reopen') { setEditorOpen(true); return; }
+    if (sessionRequest.kind === 'reopen') {
+      ending.current = true;
+      return;
+    }
     if (sessionRequest.kind === 'evening') {
       ending.current = true;
       setEditorOpen(true);
@@ -528,143 +844,203 @@ export function VoiceExperience({
     }
   }, [sessionRequest, processing, busy]);
 
+  // Open on intent only. Restoring a semester must never speak or take focus.
   useEffect(() => {
-    const key = `motion-briefing:${context.profile.id}:${context.semester.id}:${context.today}`;
-    if (autoDay.current === key) return;
-    autoDay.current = key;
-    try { if (localStorage.getItem(key)) return; } catch {}
-    setEditorOpen(true);
-    processingRef.current = true;
-    setProcessing(true);
-    void sendVoiceCommand({ text: 'Morning briefing', sessionId: conversationId.current })
-      .then(result => {
-        if (!alive.current) return;
-        setResponse(result);
-        setHistory(prev => [...prev, { role: 'assistant', text: result.reply,at:Date.now(), ...(result.card ? { card: result.card } : {}) }]);
-        received(result);
-        try { localStorage.setItem(key, 'shown'); } catch {}
-      })
-      .catch(e => { if (alive.current) setError(e instanceof Error ? e.message : 'Could not load your briefing.'); })
-      .finally(() => { processingRef.current = false; if (alive.current) setProcessing(false); });
-  }, [context.today, context.semester.id]);
+    const dialog = panel.current!;
+    if (!editorOpen) return;
+    dialog.showModal();
+    return () => dialog.close();
+  }, [editorOpen]);
+  function dismiss() {
+    narrator?.stop();
+    autoSendCancelled.current = true;
+    dictationAutoSend.cancel();
+    endRecording();
+    setAgentMode(false);
+    setEditorOpen(false);
+    onClose();
+  }
 
   const pending = processing || busy;
   const needsConfirm = response?.status === 'needs_confirmation' && response.pendingAction;
   const needsApproval = response?.status === 'done' && response.schedule?.needsApproval;
-  const companionState: CompanionState = listening||shortcutHeld
-    ? 'listening'
-    : speaking
-      ? 'speaking'
-    : rescheduling
-      ? 'rescheduling'
-      : processing
-        ? 'thinking'
-        : error
-          ? 'error'
-          : celebrating
-            ? 'celebrating'
-            : 'idle';
+  const companionState: CompanionState =
+    listening || shortcutHeld
+      ? 'listening'
+      : speaking
+        ? 'speaking'
+        : rescheduling
+          ? 'rescheduling'
+          : processing
+            ? 'thinking'
+            : error
+              ? 'error'
+              : celebrating
+                ? 'celebrating'
+                : 'idle';
 
   return (
     <>
-      <section hidden={!editorOpen} className="voice-window voice-transcript" aria-label="Transcript editor">
-        <div className="voice-window-heading">
-          <strong>{inputMode==='voiceos'?'VoiceOS command':'Live transcript'}</strong>
-          {inputMode==='voiceos'&&<div className="voiceos-shortcut voiceos-shortcut-inline" aria-label={`Ctrl ${modifiers.ctrl?'pressed':'released'}, Shift ${modifiers.shift?'pressed':'released'}`}><kbd data-pressed={modifiers.ctrl}>Ctrl</kbd><span>+</span><kbd data-pressed={modifiers.shift}>Shift</kbd></div>}
-          <button className="voice-close" aria-label="Close transcript editor" onClick={() => { narrator?.stop();autoSendCancelled.current=true;dictationAutoSend.cancel();endRecording();setEditorOpen(false);onClose(); }}>×</button>
+      <dialog
+        ref={panel}
+        className="assistant-panel"
+        aria-label="Ask Motion"
+        onCancel={(event) => {
+          event.preventDefault();
+          dismiss();
+        }}
+      >
+        <div className="section-heading">
+          <h2>
+            <Icon name="spark" size={21} /> Ask Motion
+          </h2>
+          <button className="plain icon-only" aria-label="Close assistant" onClick={dismiss}>
+            <Icon name="close" size={21} />
+          </button>
         </div>
-        <div className="assistant-mode-tabs"><button className={!agentMode?'selected':''} aria-pressed={!agentMode} onClick={()=>prepareVoiceOS()}>Dictation Mode</button><button className={agentMode?'selected':''} aria-pressed={agentMode} onClick={()=>{endRecording();narrator?.stop();setAgentMode(true);}}>VoiceOS Agent Mode</button></div>
-        {!agentMode&&<>
-            <div className="voice-narration" aria-label="Browser spoken replies">
-              <button className="text-button" disabled={!narrator||!selectedVoice} aria-pressed={spokenReplies} onClick={()=>{setSpokenReplies(!spokenReplies);if(spokenReplies)narrator?.stop();else{setSpeechError('');narrator?.speak('Spoken replies on.',selectedVoice,speechRate);}}}>Spoken replies {spokenReplies?'on':'off'}</button>
-              {speaking?<button className="text-button" onClick={()=>narrator?.stop()}>Stop speaking</button>:<><button className="text-button" disabled={!narrator||!selectedVoice||!response?.reply||processing} onClick={()=>{setSpeechError('');if(response)narrator?.speak(readableDates(spokenSummary(response),context.profile.timezone),selectedVoice,speechRate);}}>Read summary</button><button className="text-button" disabled={!narrator||!selectedVoice||!response?.reply||processing} onClick={()=>{setSpeechError('');narrator?.speak(readableDates(response?.reply||'',context.profile.timezone),selectedVoice,speechRate);}}>Read details</button></>}
-              <select aria-label="Reply voice" value={voiceURI} onChange={e=>{narrator?.stop();setVoiceURI(e.target.value);}}><option value="female">Female</option><option value="male">Male</option></select>
-              <select aria-label="Reply speed" value={speechRate} onChange={e=>{narrator?.stop();setSpeechRate(Number(e.target.value));}}><option value={0.85}>Relaxed</option><option value={0.96}>Natural</option><option value={1.1}>Quick</option></select>
-              <small role="status">{!narrator?'Speech unavailable in this browser':speechError||(!selectedVoice?'Selected Google voice unavailable in this browser. Try Chrome.':'Browser voice')}</small>
-            </div>
-        <textarea
-          ref={transcript}
-          aria-label="Command transcript"
-          aria-describedby="voice-input-hint"
-          placeholder={inputMode==='voiceos'?'Hold Ctrl + Shift, speak, then release to send automatically.':'Speak or type your command...'}
-          value={text}
-          onChange={e => { if (listening || starting) endRecording();const raw=e.target.value,cleaned=cleanVoiceTranscript(raw),words=cleaned===raw.trim()?raw:cleaned;setSentText('');setText(words);if(inputMode==='voiceos')dictationAutoSend.update(words); }}
-          onPaste={e=>{const words=cleanVoiceTranscript(e.clipboardData.getData('text'));if(!words){e.preventDefault();return;}if(inputMode!=='voiceos')return;e.preventDefault();const field=e.currentTarget;const previous=text===sentText?'':text;const start=previous?field.selectionStart:0,end=previous?field.selectionEnd:0;const next=previous.slice(0,start)+words+previous.slice(end);setText(next);setSentText('');if(!autoSendCancelled.current&&!processingRef.current&&!busy){dictationAutoSend.arm();dictationAutoSend.release();dictationAutoSend.update(next);}}}
-          onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !pending && !listening && !starting && text.trim()&&text.trim()!==sentText) { e.preventDefault(); void submit(); } }}
-        />
-        <div className="voice-editor-actions">
-          <small id="voice-input-hint" role="status">{processing?'Sending your command…':shortcutHeld?'Shortcut held · VoiceOS text arrives after release.':listening?'Listening · words appear as you speak.':sentText===text.trim()&&sentText?'Sent · hold Ctrl + Shift for a new command.':inputMode==='voiceos'?'VoiceOS inserts text after release · auto-send · Esc cancels.':'Browser speech recognition · review and send.'}</small>
-          <button disabled={pending || listening || starting || !text.trim()||text.trim()===sentText} onClick={() => void submit()}>Send</button>
+        <div className="segments">
+          <button className="plain" aria-pressed={!agentMode} onClick={() => prepareVoiceOS()}>
+            Chat &amp; dictation
+          </button>
+          <button
+            className="plain"
+            aria-pressed={agentMode}
+            onClick={() => {
+              endRecording();
+              dictationAutoSend.cancel();
+              narrator?.stop();
+              setAgentMode(true);
+            }}
+          >
+            VoiceOS Agent
+          </button>
         </div>
-        </>}
+        {agentMode && (
+          <div className="summary-line">
+            <strong>Use desktop Agent Mode</strong>
+            <p>
+              Hold Ctrl + Alt in VoiceOS to ask about your courses or edit your calendar. VoiceOS handles
+              confirmations and spoken replies.
+            </p>
+            <small>
+              {context.semester.label} · {context.courses.length} courses
+            </small>
+          </div>
+        )}
         <section className="top-assistant-response" aria-label="Assistant response" aria-busy={processing}>
-          {reminder && (
-            <div className="ai-reminder-card" style={{ borderLeftColor: reminder.color }}>
-              <div className="ai-card-header">
-                <strong>
-                  {reminder.daysUntil < 0
-                    ? `${reminder.course} ${reminder.title} passed`
-                    : reminder.daysUntil === 0
-                      ? `${reminder.course} ${reminder.title} is due today`
-                      : `${reminder.course} ${reminder.title} in ${reminder.daysUntil}d`}
-                </strong>
-                <span className="ai-pill major">{reminder.weightPercent}%</span>
-              </div>
-              <small>
-                Due {longDate(reminder.dueDate)} · Current {reminder.currentGrade}% vs {reminder.targetGrade}% target
-              </small>
-              <div className="ai-quick-replies">
-                <button type="button" className="secondary" onClick={() => dismissReminder(reminder.key)}>I&apos;m prepared</button>
-                <button
-                  type="button"
-                  disabled={pending}
-                  onClick={() => {
-                    dismissReminder(reminder.key);
-                    void submit(`I need more time for ${reminder.course}`);
-                  }}
-                >
-                  I need more time
-                </button>
-              </div>
-            </div>
-          )}
-
           <div className="voice-response-content" aria-live="polite">
-            {historySaveError&&<p className="quiet" role="status">Chat history could not be saved. Allow browser storage to keep it after closing this tab.</p>}
-            {history.length>visibleHistory&&<button className="text-button" onClick={()=>setVisibleHistory(count=>count+40)}>Show earlier messages ({history.length-visibleHistory})</button>}
+            {reminder && reminder.daysUntil >= 0 && (
+              <section className="ai-reminder-card">
+                <strong>
+                  {reminder.course} · {reminder.title}
+                </strong>
+                <p>
+                  Due {longDate(reminder.dueDate)} · {reminder.weightPercent}% of your grade
+                </p>
+                <div className="row-actions">
+                  <button
+                    className="secondary"
+                    disabled={pending}
+                    onClick={() => {
+                      dismissReminder(reminder.key);
+                      void submit('I need more time for ' + reminder.course);
+                    }}
+                  >
+                    I need more time
+                  </button>
+                  <button className="text-button" onClick={() => dismissReminder(reminder.key)}>
+                    Dismiss
+                  </button>
+                </div>
+              </section>
+            )}
+            {historySaveError && (
+              <p className="quiet" role="status">
+                Chat history could not be saved. Allow browser storage to keep it after closing this tab.
+              </p>
+            )}
+            {history.length > visibleHistory && (
+              <button className="text-button" onClick={() => setVisibleHistory((count) => count + 40)}>
+                Show earlier messages ({history.length - visibleHistory})
+              </button>
+            )}
             {processing ? (
-              <div className="voice-loading" role="status"><span /><span /><span /><p>{rescheduling ? 'Adapting your schedule...' : 'Thinking...'}</p></div>
+              <div className="voice-loading" role="status">
+                <span />
+                <span />
+                <span />
+                <p>{rescheduling ? 'Adapting your schedule...' : 'Thinking...'}</p>
+              </div>
             ) : error ? (
-              <p className="voice-error" role="alert">{error}</p>
+              <p className="voice-error" role="alert">
+                {error}
+              </p>
             ) : history.length > 0 ? (
-              history.slice(-visibleHistory).map((turn, i,turns) => (
+              history.slice(-visibleHistory).map((turn, i, turns) => (
                 <div key={i} className={`chat-turn ${turn.role}`}>
-                  {(i===0||chatDayLabel(turn.at,context.today,context.profile.timezone)!==chatDayLabel(turns[i-1].at,context.today,context.profile.timezone))&&<div className="chat-day-separator"><span>{chatDayLabel(turn.at,context.today,context.profile.timezone)}</span></div>}
-                  {turn.source==='voiceos'&&<small className="voiceos-result-label">VoiceOS · Mr. Motion</small>}
+                  {(i === 0 ||
+                    chatDayLabel(turn.at, context.today, context.profile.timezone) !==
+                      chatDayLabel(turns[i - 1].at, context.today, context.profile.timezone)) && (
+                    <div className="chat-day-separator">
+                      <span>{chatDayLabel(turn.at, context.today, context.profile.timezone)}</span>
+                    </div>
+                  )}
+                  {turn.source === 'voiceos' && (
+                    <small className="voiceos-result-label">VoiceOS · Mr. Motion</small>
+                  )}
                   {turn.card ? (
                     <StructuredCard card={turn.card} />
+                  ) : turn.role === 'user' ? (
+                    <p className="voice-user-turn">{turn.text}</p>
                   ) : (
-                    turn.role==='user'?<p className="voice-user-turn">{turn.text}</p>:<section className="ai-conversation-card"><header><span className="ai-reply-icon">✦</span> Mr. Motion</header>{turn.text.split(/\n\s*\n/).filter(Boolean).map((paragraph,i)=><p key={i}>{readableDates(paragraph,context.profile.timezone)}</p>)}</section>
+                    <section className="ai-conversation-card">
+                      <header>
+                        <span className="ai-reply-icon">✦</span> Mr. Motion
+                      </header>
+                      {turn.text
+                        .split(/\n\s*\n/)
+                        .filter(Boolean)
+                        .map((paragraph, i) => (
+                          <p key={i}>{readableDates(paragraph, context.profile.timezone)}</p>
+                        ))}
+                    </section>
                   )}
-                  <time className="chat-timestamp" dateTime={turn.at===undefined?undefined:new Date(turn.at).toISOString()}>{chatTime(turn.at,context.profile.timezone)}</time>
+                  <time
+                    className="chat-timestamp"
+                    dateTime={turn.at === undefined ? undefined : new Date(turn.at).toISOString()}
+                  >
+                    {chatTime(turn.at, context.profile.timezone)}
+                  </time>
                 </div>
               ))
             ) : (
-              <p className="voice-reply">{readableDates(response?.reply || 'Ask me anything about your schedule.',context.profile.timezone)}</p>
+              <p className="voice-reply">
+                {readableDates(
+                  response?.reply ||
+                    'What would you like to plan? Ask about your next deadline, study time or a change to your schedule.',
+                  context.profile.timezone
+                )}
+              </p>
             )}
             <div ref={conversationBottom} />
           </div>
 
           {!processing && needsConfirm && (
             <div className="voice-response-actions">
-              <button disabled={pending} onClick={() => void confirmAction(response!.pendingAction!.tool, response!.pendingAction!.args)}>
+              <button
+                disabled={pending}
+                onClick={() => void confirmAction(response!.pendingAction!.tool, response!.pendingAction!.args)}
+              >
                 Confirm {response!.pendingAction!.title}
               </button>
               <button
                 className="secondary"
                 onClick={() => {
                   setResponse(null);
-                  setHistory(prev => [...prev.slice(-(CHAT_HISTORY_LIMIT-1)), { role: 'assistant', text: 'Cancelled. Nothing was changed.',at:Date.now() }]);
+                  setHistory((prev) => [
+                    ...prev.slice(-(CHAT_HISTORY_LIMIT - 1)),
+                    { role: 'assistant', text: 'Cancelled. Nothing was changed.', at: Date.now() },
+                  ]);
                 }}
               >
                 Cancel
@@ -674,59 +1050,247 @@ export function VoiceExperience({
 
           {!processing && needsApproval && (
             <div className="voice-response-actions">
-              <button disabled={pending} onClick={() => void confirmAction('approve_schedule_change', { proposalId: response!.schedule!.proposalId })}>
+              <button
+                disabled={pending}
+                onClick={() =>
+                  void confirmAction('approve_schedule_change', { proposalId: response!.schedule!.proposalId })
+                }
+              >
                 Approve schedule
               </button>
               <button
                 className="secondary"
                 onClick={() => {
-                  setResponse(prev => (prev ? { ...prev, schedule: undefined } : null));
-                  setHistory(prev => [...prev.slice(-(CHAT_HISTORY_LIMIT-1)), { role: 'assistant', text: 'Left unchanged for now. You can approve it anytime from the calendar.',at:Date.now() }]);
+                  setResponse((prev) => (prev ? { ...prev, schedule: undefined } : null));
+                  setHistory((prev) => [
+                    ...prev.slice(-(CHAT_HISTORY_LIMIT - 1)),
+                    {
+                      role: 'assistant',
+                      text: 'Left unchanged for now. You can approve it anytime from the calendar.',
+                      at: Date.now(),
+                    },
+                  ]);
                 }}
               >
                 Keep current
               </button>
             </div>
           )}
-
-          <div className="companion-compose">
-            <button className="text-button" onClick={() => setEditorOpen(true)}>Reply</button>
-            <button className="text-button" disabled={pending} onClick={() => void submit('Morning briefing')}>Briefing</button>
-            <button className="text-button" disabled={pending} onClick={() => void submit("I'm done studying for today.")}>Check-in</button>
-            <button className="text-button" disabled={pending} onClick={()=>void submit('Why?')}>Why this plan?</button>
-          </div>
-
         </section>
-        {agentMode&&<div className="ai-conversation-card"><header>✦ Chat with Mr. Motion through VoiceOS</header><p className="agent-mode-guidance">Hold Ctrl + Alt, ask a question, then keep the conversation going with follow-ups. VoiceOS can read your current planner and make changes across your calendar, courses, notes, documents and semesters. It handles its own transcript, spoken replies and confirmations.</p><small>{context.semester.label} · {context.courses.length} courses · {context.sessions.filter(s=>s.date===context.today&&s.status==='planned').length} study tasks today. Changes appear on this calendar automatically.</small></div>}
-      </section>
-
-      <CompanionDock state={companionState} open={editorOpen} onToggle={()=>{setAgentMode(false);setEditorOpen(true);}} bubble={null}/>
-
-
-      <section hidden={!active} className="voice-window voice-recording" aria-label="Recording controls">
-        <button className="voice-close recording-close" aria-label="Close recording controls" onClick={() => { autoSendCancelled.current=true;dictationAutoSend.cancel();endRecording(); onClose(); }}>×</button>
-        <div className="voiceos-mode-label">{inputMode==='voiceos'?'VoiceOS':'Browser microphone'}</div>
-        <div className={`sound-wave ${listening||shortcutHeld ? 'active' : ''}`} aria-hidden="true">
-          {Array.from({ length: 31 }, (_, i) => (
-            <i key={i} style={{ height: 6 + Math.sin((i + 1) * 1.7) ** 2 * (listening ? 8 + level * 28 : 10), animationDelay: `${i * -0.045}s` }} />
-          ))}
-        </div>
-        {inputMode==='voiceos'?<>
-          <div className="voiceos-shortcut" aria-label={`Ctrl ${modifiers.ctrl?'pressed':'released'}, Shift ${modifiers.shift?'pressed':'released'}`}><kbd data-pressed={modifiers.ctrl}>Ctrl</kbd><span>+</span><kbd data-pressed={modifiers.shift}>Shift</kbd></div>
-          <div className="voiceos-agent-shortcut"><span>Agent Mode</span><kbd data-pressed={modifiers.ctrl}>Ctrl</kbd> + <kbd data-pressed={modifiers.alt}>Alt</kbd></div>
-          <p className="voice-recording-status" role="status">{modifiers.ctrl&&modifiers.alt?'Agent shortcut held · continue in VoiceOS':shortcutHeld?'Shortcut held · speak through VoiceOS':processing?'Sending your command...':'Hold to speak · release to auto-send'}</p>
-          <div className="voice-controls"><button disabled={pending} onClick={()=>prepareVoiceOS(true)}>New command</button><button className="text-button" onClick={()=>{dictationAutoSend.cancel();setInputMode('browser');setStatus('Ready');}}>Use browser mic</button></div>
-          <p className="voiceos-helper">Ctrl + Shift: dictate here. Ctrl + Alt: VoiceOS Agent Mode can edit this calendar directly. Use your configured desktop shortcuts.</p>
-        </>:<>
-        <p className="voice-recording-status" role="status"><span className={`recording-dot ${listening ? 'active' : ''}`} />{status}</p>
-        <div className="voice-controls">
-          <button disabled={processing} onClick={() => (listening || starting ? endRecording() : void start())}>
-            {listening || starting ? 'Stop Recording' : 'Start Recording'}
-          </button>
-          <button className="text-button" onClick={() => prepareVoiceOS()}>Use VoiceOS</button>
-        </div>
-        </>}
-      </section>
+        {!agentMode && (
+          <>
+            <div className="suggestions">
+              <button className="compact" disabled={pending} onClick={() => void submit('Morning briefing')}>
+                Daily briefing
+              </button>
+              <button
+                className="compact"
+                disabled={pending}
+                onClick={() => void submit('What is on my calendar tomorrow?')}
+              >
+                Tomorrow
+              </button>
+              <button
+                className="compact"
+                disabled={pending}
+                onClick={() => void submit("I'm done studying for today.")}
+              >
+                Check in
+              </button>
+              <button className="compact" disabled={pending} onClick={() => void submit('Why?')}>
+                Why this plan?
+              </button>
+            </div>
+            <div className="composer">
+              <textarea
+                ref={transcript}
+                aria-label="Command transcript"
+                aria-describedby="voice-input-hint"
+                rows={2}
+                disabled={pending}
+                placeholder="Ask about your schedule…"
+                value={text}
+                onChange={(e) => {
+                  if (listening || starting) endRecording();
+                  const raw = e.target.value,
+                    cleaned = cleanVoiceTranscript(raw),
+                    words = cleaned === raw.trim() ? raw : cleaned;
+                  setText(words);
+                  if (inputMode === 'voiceos') dictationAutoSend.update(words);
+                }}
+                onPaste={(e) => {
+                  const words = cleanVoiceTranscript(e.clipboardData.getData('text'));
+                  if (!words) {
+                    e.preventDefault();
+                    return;
+                  }
+                  if (inputMode !== 'voiceos') return;
+                  e.preventDefault();
+                  const field = e.currentTarget;
+                  const previous = text;
+                  const start = previous ? field.selectionStart : 0,
+                    end = previous ? field.selectionEnd : 0;
+                  const next = previous.slice(0, start) + words + previous.slice(end);
+                  setText(next);
+                  if (!autoSendCancelled.current) dictationAutoSend.update(next);
+                }}
+                onKeyDown={(e) => {
+                  if (
+                    !e.nativeEvent.isComposing &&
+                    e.key === 'Enter' &&
+                    !e.shiftKey &&
+                    !pending &&
+                    !listening &&
+                    !starting &&
+                    text.trim()
+                  ) {
+                    e.preventDefault();
+                    void submit();
+                  }
+                }}
+              />
+              <button
+                className="plain icon-only"
+                aria-label={listening || starting ? 'Stop recording' : 'Use browser microphone'}
+                title={listening || starting ? 'Stop recording' : 'Use browser microphone'}
+                disabled={pending}
+                onClick={() => (listening || starting ? endRecording() : void start())}
+              >
+                {listening || starting ? <span className="recording-stop" /> : <Icon name="mic" size={21} />}
+              </button>
+              <button
+                className="icon-only"
+                aria-label="Send"
+                disabled={pending || listening || starting || !text.trim()}
+                onClick={() => void submit()}
+              >
+                <Icon name="send" />
+              </button>
+            </div>
+            <div className="voice-footer">
+              <small role="status" id="voice-input-hint">
+                {inputMode === 'browser'
+                  ? status
+                  : shortcutHeld
+                    ? 'Listening through VoiceOS…'
+                    : 'VoiceOS · Hold Ctrl + Shift to dictate and release to send.'}
+              </small>
+              {(listening || starting) && (
+                <div className="sound-wave active" aria-hidden="true">
+                  {Array.from({ length: 10 }, (_, i) => (
+                    <i key={i} style={{ height: 6 + Math.sin(i + 1) ** 2 * (8 + level * 28) }} />
+                  ))}
+                </div>
+              )}
+            </div>
+            <details>
+              <summary>Spoken replies &amp; dictation</summary>
+              <div className="voice-narration" aria-label="Browser spoken replies">
+                <button
+                  className="text-button"
+                  disabled={!narrator || !selectedVoice}
+                  aria-pressed={spokenReplies}
+                  onClick={() => {
+                    setSpokenReplies(!spokenReplies);
+                    if (spokenReplies) narrator?.stop();
+                    else {
+                      setSpeechError('');
+                      narrator?.speak('Spoken replies on.', selectedVoice, speechRate);
+                    }
+                  }}
+                >
+                  Spoken replies {spokenReplies ? 'on' : 'off'}
+                </button>
+                {speaking ? (
+                  <button className="text-button" onClick={() => narrator?.stop()}>
+                    Stop speaking
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      className="text-button"
+                      disabled={!narrator || !selectedVoice || !response?.reply || processing}
+                      onClick={() => {
+                        setSpeechError('');
+                        if (response)
+                          narrator?.speak(
+                            readableDates(spokenSummary(response), context.profile.timezone),
+                            selectedVoice,
+                            speechRate
+                          );
+                      }}
+                    >
+                      Read summary
+                    </button>
+                    <button
+                      className="text-button"
+                      disabled={!narrator || !selectedVoice || !response?.reply || processing}
+                      onClick={() => {
+                        setSpeechError('');
+                        narrator?.speak(
+                          readableDates(response?.reply || '', context.profile.timezone),
+                          selectedVoice,
+                          speechRate
+                        );
+                      }}
+                    >
+                      Read details
+                    </button>
+                  </>
+                )}
+                <select
+                  aria-label="Reply voice"
+                  value={selectedVoice?.name || ''}
+                  onChange={(e) => {
+                    narrator?.stop();
+                    setVoiceURI(e.target.value);
+                  }}
+                >
+                  {!voices.length && <option value="">Unavailable</option>}
+                  {voices.map((v) => (
+                    <option key={v.voiceURI} value={v.name}>
+                      {v.name}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label="Reply speed"
+                  value={speechRate}
+                  onChange={(e) => {
+                    narrator?.stop();
+                    setSpeechRate(Number(e.target.value));
+                  }}
+                >
+                  <option value={0.85}>Relaxed</option>
+                  <option value={0.96}>Natural</option>
+                  <option value={1.1}>Quick</option>
+                </select>
+                <small role="status">
+                  {!narrator
+                    ? 'Speech unavailable in this browser'
+                    : speechError ||
+                      (!selectedVoice ? 'No English voice available on this device.' : 'Browser voice')}
+                </small>
+              </div>
+              <button className="text-button" disabled={pending} onClick={() => prepareVoiceOS(true)}>
+                New VoiceOS command
+              </button>
+              <small>Use the microphone to dictate in your browser. Review your words before sending.</small>
+            </details>
+          </>
+        )}
+      </dialog>
+      {showCompanion && (
+        <CompanionDock
+          state={companionState}
+          open={editorOpen}
+          onToggle={() => {
+            if (editorOpen) dismiss();
+            else prepareVoiceOS();
+          }}
+          bubble={null}
+        />
+      )}
     </>
   );
 }
