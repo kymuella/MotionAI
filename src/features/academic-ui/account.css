@@ -1,0 +1,27 @@
+:root{--danger:#ba3049}
+[data-appearance=dark]{--danger:#ff8e9f}
+.signin{margin:0;width:100%;min-height:100dvh;display:grid;place-items:center;padding:24px 16px;background:radial-gradient(ellipse at 82% 18%,var(--haze),transparent 58%),radial-gradient(ellipse at 10% 100%,var(--soft),transparent 58%),var(--paper)}
+.signin-box{width:min(100%,440px);background:var(--surface);border:1px solid var(--line);border-radius:26px;overflow:hidden;box-shadow:0 24px 80px #39257815,0 4px 12px #39257808}
+.signin-art{position:relative;isolation:isolate;background:var(--haze);height:142px;display:flex;align-items:center;padding-left:8%}
+.signin-art img{width:38%}
+.signin-art .landscape{width:112%;height:100%;display:block;right:-10%;top:0;opacity:1}
+.signin-box form{padding:30px clamp(22px,7vw,38px) 38px}
+.signin-box h1{font-size:30px}
+.signin-box p{color:var(--muted);margin-top:6px}
+.signin-box label{margin:21px 0 6px}
+.signin-box input:not([type=checkbox]){min-height:48px;font-size:16px;border-radius:12px}
+.signin-box .password-field input{padding-right:74px}
+.password-field{position:relative}
+.password-field button.text-button{position:absolute;inset:0 12px 0 auto}
+.signin-submit{width:100%;min-height:48px;margin-top:26px;border-radius:12px}
+.signin-box .red,button.text-button.red,button.text-button.red:hover{color:var(--danger)}
+button.erase,button.erase:not(:disabled):hover{background:#ba3049;color:white}
+.privacy-actions{display:grid;justify-items:start;gap:6px}
+@media(prefers-reduced-motion:no-preference){
+ .signin-box{animation:arrive .48s cubic-bezier(.22,.8,.25,1) both}
+ .signin-art .landscape{animation:sunrise 1.2s ease-out both}
+ @keyframes arrive{from{opacity:0;transform:translateY(14px)}}
+ @keyframes sunrise{from{transform:scale(1.06);opacity:.35}}
+}
+.welcome .welcome-title{max-width:94vw;text-align:center;overflow-wrap:anywhere}
+.welcome .welcome-title span{white-space:pre}

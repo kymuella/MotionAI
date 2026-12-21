@@ -11,6 +11,7 @@ import { VoiceExperience } from './VoiceExperience';
 import { Today, Progress } from './Dashboard';
 import { Modal, Workflows } from './Workflows';
 import { Icon, type IconName } from './Icon';
+import { Privacy,askRemoval,logout } from './Account';
 import { Welcome } from './Welcome';
 import { SetupUpload } from './SetupUpload';
 import logo from './primary-horizontal.svg';
@@ -75,6 +76,15 @@ export default function App() {
   });
   const semesters = useQuery({ queryKey: ['semesters'], queryFn: () => services.listSemesters({}) });
   const s = context.data;
+  const preferences=s?.preferences;
+  useLayoutEffect(()=>{
+    if(preferences?.theme)setTheme(preferences.theme);
+    if(preferences?.sounds!==undefined)sounds.setEnabled(preferences.sounds);
+    if(preferences?.companion!==undefined){
+      setBot(preferences.companion);
+      remember('motion-companion',preferences.companion?'on':'off');
+    }
+  },[preferences]);
   const timer = useStudySession(s);
   const proposal = s?.proposals.at(-1);
   const pendingPlan =
@@ -207,7 +217,8 @@ export default function App() {
   const sessionControls = <StudySessionControls session={timer} busy={busy} />;
   return (
     <div className="workspace">
-      <Welcome ready={!!s} skip={context.isError || page!=='Today' || !!dialog || voice}/>
+       {s&&<Privacy s={s} locked={busy||dirty||!!dialog}/>}
+      <Welcome name={s?.profile.name} ready={!!s} skip={context.isError || page!=='Today' || !!dialog || voice}/>
       <a href="#main" className="skip">
         Skip to planner
       </a>
@@ -354,13 +365,16 @@ export default function App() {
                     </button>
                   </div>
                   <div className="dashboard">
-                    <Profile {...editor} />
+                    <Profile {...editor} editing={dirty} />
                     <div className="stack">
                       <section className="card">
                         <h2>Workspace</h2>
                         <label>
                           Appearance
-                          <select value={theme} onChange={(e) => setTheme(e.target.value)}>
+                          <select value={theme} onChange={(e) => {
+                            const theme=e.target.value as 'original'|'dark'|'light';
+                            run(()=>services.updateWorkspace({theme}));
+                          }}>
                             <option value="original">Motion lavender</option>
                             <option value="light">Neutral light</option>
                             <option value="dark">Dark</option>
@@ -371,7 +385,7 @@ export default function App() {
                             data-sound="off"
                             type="checkbox"
                             checked={sounds.enabled}
-                            onChange={sounds.toggle}
+                            onChange={()=>run(()=>services.updateWorkspace({sounds:!sounds.enabled}))}
                           />
                           Interface sounds
                         </label>
@@ -380,8 +394,8 @@ export default function App() {
                             type="checkbox"
                             checked={bot}
                             onChange={(e) => {
-                              setBot(e.target.checked);
-                              remember('motion-companion', e.target.checked ? 'on' : 'off');
+                              const companion=e.target.checked;
+                              run(()=>services.updateWorkspace({companion}));
                             }}
                           />
                           Show Mr. Motion on screen
@@ -396,6 +410,12 @@ export default function App() {
                           <Icon name="link" />
                           Connect or export
                         </button>
+                      </section>
+                      <section className="card privacy-actions">
+                        <h2>Account &amp; privacy</h2>
+                        <button className="secondary" disabled={busy} onClick={()=>{if(!dirty||confirm('Discard unsaved edits and sign out?'))void logout().catch(()=>notify({tone:'error',text:'Sign out failed. Try again.'}))}}>Sign out</button>
+                        <button className="text-button red" disabled={busy||dirty} onClick={()=>askRemoval('semester',s)}>Delete semester · {s.semester.label}</button>
+                        <button className="text-button red" disabled={busy||dirty} onClick={()=>askRemoval('all',s)}>Delete all personal data</button>
                       </section>
                       {s.today <= s.semester.end && (
                         <section className="card">

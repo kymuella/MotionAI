@@ -31,7 +31,11 @@ export function Planner({
     } catch {}
     return viewKey === 'motion-mobile-view' ? 'Agenda' : 'Week';
   });
+  useEffect(()=>{
+    if(s.preferences?.calendarView)setView(s.preferences.calendarView);
+  },[s.preferences?.calendarView]);
   function chooseView(next: View) {
+    void save(()=>services.updateWorkspace({calendarView:next})).catch(()=>setView(view));
     setView(next);
     try {
       localStorage.setItem(viewKey, next);
