@@ -1,3 +1,4 @@
+import { SyllabusGuide } from './SyllabusGuide';
 import { useState, useEffect, useRef } from 'react';
 import { services } from '../../api';
 import type { SyllabusResult, CourseIconId, SourceEvidence } from '../../../shared/types';
@@ -20,6 +21,7 @@ type Draft = {
   icon: CourseIconId;
   color: string;
   rows: Row[];
+  guide?: import('../../../shared/types').SyllabusGuide;
   warnings: string[];
   existingCourseId?: string;
 };
@@ -56,6 +58,7 @@ async function bridge(path: string, input: unknown) {
   return body.data;
 }
 export function SetupUpload({ s, save, dirty, go }: EditorProps & Pick<Screen, 'go'>) {
+  const [queue, setQueue] = useState<File[]>([]);
   const [upload, setUpload] = useState<Upload>();
   const [draft, update] = useState<Draft>();
   const [status, show] = useState('');
@@ -120,7 +123,21 @@ export function SetupUpload({ s, save, dirty, go }: EditorProps & Pick<Screen, '
     setSource(url);
     return () => URL.revokeObjectURL(url);
   }, [upload, isWord]);
+  function choose(files: FileList) {
+    const [first, ...rest] = Array.from(files);
+    if (!first) return;
+    setQueue(rest);
+    void scan(first, 'local', rest.length > 0);
+  }
+  function advance() {
+    if (edited && !saved && !window.confirm('Skip this file and discard its edits?')) return;
+    const [next, ...rest] = queue;
+    clear();
+    setQueue(rest);
+    if (next) void scan(next, 'local', true);
+  }
   function clear() {
+    setQueue([]);
     version.current++;
     setUpload(undefined);
     update(undefined);
@@ -158,6 +175,7 @@ export function SetupUpload({ s, save, dirty, go }: EditorProps & Pick<Screen, '
           !!a.dueDate && a.dueDate >= semester.start && a.dueDate <= semester.end && a.weightPercent !== null,
         evidence: 'evidence' in a ? a.evidence : undefined,
       })),
+      guide: d?.guide,
       warnings: d?.warnings ?? result.warnings,
     };
     update(next);
@@ -176,9 +194,9 @@ export function SetupUpload({ s, save, dirty, go }: EditorProps & Pick<Screen, '
       if (version.current === id) accept(result);
     }
   }
-  async function scan(file: File, mode: 'local' | 'ai' | 'voice' = 'local') {
+  async function scan(file: File, mode: 'local' | 'ai' | 'voice' = 'local', newFile = false) {
     if (lock.current) return;
-    if (edited && !window.confirm('Replace your edits with a new extraction?')) return;
+    if (!newFile && edited && !window.confirm('Replace your edits with a new extraction?')) return;
     const id = ++version.current;
     wait('');
     report('');
@@ -198,7 +216,7 @@ export function SetupUpload({ s, save, dirty, go }: EditorProps & Pick<Screen, '
     } catch (error) {
       if (id === version.current) {
         report(message(error));
-        if (!draft) dirty(false);
+        if (!draft && !queue.length && !newFile) dirty(false);
       }
     } finally {
       if (id === version.current) show('');
@@ -262,7 +280,8 @@ export function SetupUpload({ s, save, dirty, go }: EditorProps & Pick<Screen, '
         if (result.source !== 'confirmed')
           throw new Error('The server did not confirm the import. Refresh and try again.');
         finish(result);
-        dirty(false);
+        mark(false);
+        dirty(queue.length > 0);
         update(undefined);
         setUpload(undefined);
       });
@@ -287,8 +306,8 @@ export function SetupUpload({ s, save, dirty, go }: EditorProps & Pick<Screen, '
           <button onClick={() => go('Courses', saved.course.id)}>
             View course <Icon name="arrow" />
           </button>
-          <button className="secondary" onClick={clear}>
-            Import another
+          <button className="secondary" onClick={advance}>
+            {queue.length ? 'Review next (' + queue.length + ' left)' : 'Import another'}
           </button>
         </div>
       </section>
@@ -304,10 +323,19 @@ export function SetupUpload({ s, save, dirty, go }: EditorProps & Pick<Screen, '
       <h2>{draft ? 'Review your syllabus' : 'Upload a syllabus'}</h2>
       <p>
         {draft
-          ? 'Only checked items will be saved. Select a skipped item to fill in missing details.'
-          : 'Choose a PDF or Word document to find the course, deadlines and grade weights automatically. You’ll review the results before anything is saved.'}
+          ? 'Checked items become deadlines. Open syllabus notes to see undated items and other course details.'
+          : 'Choose one or more PDF or Word files. Review and save each course separately.'}
       </p>
-      {!upload && !status && (
+      {queue.length > 0 && (
+        <div className="import-term">
+          <strong>{queue.length} more in this batch</strong>
+          <span style={{ overflowWrap: 'anywhere' }}>Next · {queue[0].name}</span>
+          <button type="button" className="text-button" disabled={working} onClick={advance}>
+            Skip current file
+          </button>
+        </div>
+      )}
+      {!upload && !status && !queue.length && (
         <label
           className={'dropzone' + (drag ? ' dragging' : '')}
           onDragOver={(e) => {
@@ -318,22 +346,20 @@ export function SetupUpload({ s, save, dirty, go }: EditorProps & Pick<Screen, '
           onDrop={(e) => {
             e.preventDefault();
             highlight(false);
-            const files = e.dataTransfer.files;
-            if (files.length !== 1) report('Choose one file at a time.');
-            else void scan(files[0]);
+            choose(e.dataTransfer.files);
           }}
         >
           <Icon name="upload" size={29} />
-          <strong>Drop a PDF or DOCX here or choose a file</strong>
-          <span>Searchable PDF or Word document · Up to 10 MB</span>
+          <strong>Drop syllabuses here or choose files</strong>
+          <span>Searchable PDF or Word document · Up to 10 MB each</span>
           <input
             type="file"
+            multiple
             accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
             aria-label="Upload syllabus PDF or DOCX"
             onChange={(e) => {
-              const f = e.target.files?.[0];
+              if (e.target.files) choose(e.target.files);
               e.target.value = '';
-              if (f) void scan(f);
             }}
           />
         </label>
@@ -355,10 +381,15 @@ export function SetupUpload({ s, save, dirty, go }: EditorProps & Pick<Screen, '
             type="button"
             disabled={lock.current}
             onClick={() => {
-              if (!edited || window.confirm('Discard your edits and choose a new file?')) clear();
+              if (
+                queue.length
+                  ? window.confirm('Discard this file and the remaining queue?')
+                  : !edited || window.confirm('Discard your edits and choose a new file?')
+              )
+                clear();
             }}
           >
-            Change file
+            {queue.length ? 'Clear batch' : 'Change file'}
           </button>
         </div>
       )}
@@ -407,6 +438,7 @@ export function SetupUpload({ s, save, dirty, go }: EditorProps & Pick<Screen, '
       )}
       {draft && !working && (
         <>
+          <SyllabusGuide guide={draft.guide} />
           {draft.warnings.map((w, i) => (
             <p className="import-problem" key={i}>
               {w}
@@ -634,10 +666,10 @@ export function SetupUpload({ s, save, dirty, go }: EditorProps & Pick<Screen, '
               type="button"
               className="secondary"
               onClick={() => {
-                if (!edited || window.confirm('Discard this review and your edits?')) clear();
+                advance();
               }}
             >
-              Discard draft
+              {queue.length ? 'Skip file' : 'Discard draft'}
             </button>
           </div>
         </>
