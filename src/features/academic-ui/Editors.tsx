@@ -1,3 +1,4 @@
+import { SyllabusGuide } from './SyllabusGuide';
 import {askRemoval} from './Account';
 import { useState,useEffect } from 'react';
 import type { StudentContext, Course, Assessment } from '../../../shared/types';
@@ -614,6 +615,7 @@ export function Documents({ s, save, dirty, go }: EditorProps & Pick<Screen,'go'
           <div className="session" key={d.id}>
             <div>
               <strong>{d.title}</strong>
+              <SyllabusGuide guide={d.guide}/>
               <p>
                 {s.courses.find((c) => c.id === d.courseId)?.code} · {d.filename} · {(d.size / 1024).toFixed(1)}{' '}
                 KB

@@ -103,3 +103,5 @@ UI polish: timestamped Mr. Motion messages with local-day separators; one tempor
 Run `npm test` for multi-page PDF tables, incomplete dates, concurrent retries, scope mismatches, file cleanup, course icons and restart persistence. In the browser, import a sample PDF and review extracted fields before saving. Reopen Documents, edit the icon and refresh. Verify that the sticky week and deadline rows align with all seven day tracks after resizing and scrolling.
 
 - Implemented single-owner sign-in, personalized welcome, synced workspace controls, VoiceOS icon and preference edits, and typed deletion confirmations. Configure the admin verifier in Render before deploying and refresh the VoiceOS tool list.
+
+- Integrated MotionAI Lite syllabus interpretation, batch review and saved reference notes. Regression coverage lives in tests/import-review.test.ts.

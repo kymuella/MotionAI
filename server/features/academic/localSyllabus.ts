@@ -1,4 +1,5 @@
-import { randomUUID } from 'node:crypto';
+import { enrichDraft } from './syllabusGuide';
+import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { SyllabusDraft, SyllabusImport, SyllabusResult, StudentContext } from '../../../shared/types';
 import { extractPdfLayout, columnsFromHeader, rowEvidence, tableCellRole, type PdfRow } from './pdfLayout';
@@ -479,13 +480,52 @@ export function interpretRows(rows: PdfRow[], filename: string): SyllabusDraft {
   if (!results.size) warnings.add('No graded items were detected. Add any that appear in your syllabus.');
   return { ...course, assessments: [...results.values()], warnings: [...warnings] };
 }
-export async function localPreview(input: SyllabusImport, s: StudentContext): Promise<SyllabusResult> {
+// Short-lived, bounded preview reuse. Bind validation to the exact document,
+// semester, and revision. Confirmation always revalidates edited fields.
+const previews = new Map<string, { draft: SyllabusDraft; timer: ReturnType<typeof setTimeout> }>();
+export async function readDraft(input: SyllabusImport, s: StudentContext, confirm = false) {
+  const key = createHash('sha256')
+    .update(JSON.stringify([s.profile.id, s.semester, s.revision, s.profile.timezone, input.filename]))
+    .update(input.pdfBase64)
+    .digest('hex');
+  const hit = previews.get(key);
+  if (hit) {
+    if (confirm) {
+      clearTimeout(hit.timer);
+      previews.delete(key);
+    }
+    return structuredClone(hit.draft);
+  }
+
   const layout = await extractPdfLayout(input, { allowImageOnly: true });
   const draft = interpretRows(layout.rows, input.filename);
   if (layout.text.replace(/\s/g, '').length < 20)
     draft.warnings = [
       'This PDF appears to be scanned. Enter the details manually or choose a searchable PDF.',
     ];
+  else {
+    try {
+      enrichDraft(layout, input.filename, s, draft);
+    } catch {
+      draft.warnings.push('Extra course details could not be read. Check the source before saving.');
+    }
+  }
+  if (!confirm) {
+    if (previews.size >= 4) {
+      const oldest = previews.keys().next().value!;
+      clearTimeout(previews.get(oldest)!.timer);
+      previews.delete(oldest);
+    }
+    clearTimeout(previews.get(key)?.timer);
+    previews.set(key, {
+      draft: structuredClone(draft),
+      timer: setTimeout(() => previews.delete(key), 180000).unref(),
+    });
+  }
+  return draft;
+}
+export async function localPreview(input: SyllabusImport, s: StudentContext): Promise<SyllabusResult> {
+  const draft = await readDraft(input, s);
   const colors = ['#7964e4', '#348b78', '#cf8043', '#4685cb', '#c36b98'];
   const course = {
     id: randomUUID(),

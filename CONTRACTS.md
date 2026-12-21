@@ -192,3 +192,7 @@ The optional Course.icon and saveCourse icon field use the allowlist in shared/t
 
 ## Account and workspace updates
 The browser uses an HttpOnly session for protected API routes. MCP uses its own bearer token. The health endpoint remains public. updateWorkspace merges only provided preferences without invalidating plan previews. requestDeletion stages a revision-bound prompt, never a write to academic records. POST /api/erase requires a browser session, current semester, revision and typed confirmation. Deleting the last term creates an empty term.
+
+## Local syllabus review
+
+Each file uses the existing importSyllabus call. A local preview may return draft.guide with sections (title and lines) and pending assessments (title, nullable weightPercent and optional source). Confirmation derives the guide server-side, stores it on the course document, and creates calendar deadlines only from reviewed rows. Replacing the original clears its guide. Previously saved documents can omit this field.
