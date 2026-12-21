@@ -5,7 +5,8 @@ import type { CourseDocument, StudentContext, SyllabusImport, SyllabusResult } f
 import { ServiceError, requireRecord } from '../../core/errors';
 import type { Store } from '../../core/store';
 import { schemas } from '../../core/validation';
-import { extractPdfLayout, pdfBytes } from './pdfLayout';
+import { readDraft } from './localSyllabus';
+import { pdfBytes } from './pdfLayout';
 import { previewAfterEdit } from './services';
 
 type Confirmation = Extract<SyllabusImport, { mode: 'confirm' }>;
@@ -57,7 +58,7 @@ export async function confirmSyllabus(store: Store, input: Confirmation): Promis
   const saved = prior(scoped.read());
   if (saved) return saved;
   // Never trust a client to have run preview or to have retained the same file.
-  await extractPdfLayout(parsed, { allowImageOnly: true });
+  const {guide}=await readDraft(parsed,scoped.read(),true);
   const blob = randomUUID(),
     path = resolve(store.uploadDirectory, blob);
   await mkdir(store.uploadDirectory, { recursive: true });
@@ -121,6 +122,7 @@ export async function confirmSyllabus(store: Store, input: Confirmation): Promis
         filename: parsed.filename,
         size: bytes.length,
         uploadedAt: new Date().toISOString(),
+        guide: guide && {...guide,pending:guide.pending.filter(row=>!assessments.some(a=>key(a.title)===key(row.title)))},
         blob,
         importHash,
         submission,

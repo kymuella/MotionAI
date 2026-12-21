@@ -39,7 +39,7 @@ export function editingServices(store: Store): Pick<ApplicationServices,'updateS
       const old=input.id?requireRecord(s.documents.find(d=>d.id===input.id),'Document'):undefined;
       const doc={...old,id,courseId:input.courseId,title:input.title,filename:input.filename||old!.filename,size:bytes?.length??old!.size,uploadedAt:new Date().toISOString(),blob:blob||(old as typeof old & {blob:string})?.blob};
       if(old){
-        if (blob) for (const field of ['importHash','submission','requestId','assessmentIds']) {
+        if (blob) for (const field of ['importHash','submission','requestId','assessmentIds','guide']) {
           Reflect.deleteProperty(old,field);
           Reflect.deleteProperty(doc,field);
         }
