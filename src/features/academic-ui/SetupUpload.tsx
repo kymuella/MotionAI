@@ -130,6 +130,7 @@ export function SetupUpload({ s, save, dirty, go }: EditorProps & Pick<Screen, '
     void scan(first, 'local', rest.length > 0);
   }
   function advance() {
+    if (lock.current || working) return;
     if (edited && !saved && !window.confirm('Skip this file and discard its edits?')) return;
     const [next, ...rest] = queue;
     clear();
@@ -292,7 +293,8 @@ export function SetupUpload({ s, save, dirty, go }: EditorProps & Pick<Screen, '
       show('');
     }
   }
-  if (saved)
+  // Wait for the planner refresh to release the save lock before offering the next file.
+  if (saved && !working)
     return (
       <section className="card import-success" role="status">
         <Icon name="checkin" size={30} />
