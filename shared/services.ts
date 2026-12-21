@@ -43,3 +43,7 @@ export interface ApplicationServices { updateSemester(input:{label:string;start:
 export interface ApplicationServices {
   addCommitment(input: {title:string;start:import('./types').Timestamp;end:import('./types').Timestamp}): Promise<import('./types').Commitment>;
 }
+export interface ApplicationServices {
+  updateWorkspace(input:import('./types').WorkspacePreferences):Promise<import('./types').WorkspacePreferences>;
+  requestDeletion(input:import('./types').Removal):Promise<{pending:true}>;
+}
