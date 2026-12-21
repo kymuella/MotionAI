@@ -26,6 +26,13 @@ const review = z.object({
   }).strict()).max(150)
 }).strict();
 export const schemas: Record<ServiceName, z.ZodType> = {
+  updateWorkspace:z.object({
+    theme:z.enum(['original','light','dark']).optional(),sounds:z.boolean().optional(),
+    companion:z.boolean().optional(),spokenReplies:z.boolean().optional(),replyVoice:z.string().trim().min(1).max(150).optional(),
+    replySpeed:z.union([z.literal(.85),z.literal(.96),z.literal(1.1)]).optional(),
+    calendarView:z.enum(['Day','Week','Month','Agenda']).optional()
+  }).strict().refine(p=>Object.keys(p).length>0),
+  requestDeletion:z.object({kind:z.enum(['course','semester','all']),id,revision:z.number().int().nonnegative()}).strict(),
   saveEventNotes:z.object({kind:z.enum(['study','commitment','assessment']),id,notes:z.string().max(4000),expectedRevision:z.number().int().nonnegative()}).strict(),
   editCalendarEvent:z.object({kind:z.enum(['study','commitment','assessment']),id:id.optional(),title:z.string().trim().min(1).max(150).optional(),courseId:id.optional(),start:z.iso.datetime({offset:true}),end:z.iso.datetime({offset:true}),expectedRevision:z.number().int().nonnegative(),confirmed:z.boolean().optional(),notes:z.string().max(4000).optional()}).strict().refine(v=>Date.parse(v.end)>Date.parse(v.start),'End must follow start.'),
   addCommitment: commitmentInput,

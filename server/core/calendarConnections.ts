@@ -1,3 +1,4 @@
+import {onErase} from './privacy';
 import {Router,type Request} from 'express';
 import {createHash,randomBytes} from 'node:crypto';
 import {z} from 'zod';
@@ -11,6 +12,7 @@ const endpoints={google:{authorize:'https://accounts.google.com/o/oauth2/v2/auth
 const providerSchema=z.enum(['google','outlook']);
 export function calendarConnections(store:Store,request:typeof fetch=fetch){
  const router=Router(),sessions=new Map<string,Session>();
+ onErase(()=>{sessions.clear()});
  const base=()=>{const value=process.env.PUBLIC_APP_URL||process.env.RENDER_EXTERNAL_URL||(process.env.NODE_ENV==='production'?'':'http://127.0.0.1:5173');return value.replace(/\/$/,'');};
  const credentials=(provider:Provider)=>({client_id:process.env[provider==='google'?'GOOGLE_CALENDAR_CLIENT_ID':'OUTLOOK_CALENDAR_CLIENT_ID']||'',client_secret:process.env[provider==='google'?'GOOGLE_CALENDAR_CLIENT_SECRET':'OUTLOOK_CALENDAR_CLIENT_SECRET']||''});
  const configured=(provider:Provider)=>!!(base()&&credentials(provider).client_id&&credentials(provider).client_secret);
