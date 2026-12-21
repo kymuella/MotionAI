@@ -17,7 +17,7 @@ const datePattern = new RegExp(
     ')\\.?(?!\\s+\\d{1,2}\\b)' +
     shortYear +
     '|(\\d{1,2})/(\\d{1,2})(?:/(\\d{2,4}))?)\\b',
-  'gi'
+  'gi',
 );
 const notFixed =
   /\b(?:TBA|TBD|tentative|provisional|registrar|to be (?:announced|determined)|exam period|subject to change)\b/i;
@@ -94,25 +94,25 @@ function identity(lines: string[], filename: string) {
         .replace(fixedYear, '')
         .replace(
           /\b(?:course (?:outline|syllabus|title|name|code)|syllabus|section\s+[A-Z0-9]+)\b\s*:?/gi,
-          ''
+          '',
         )
-        .replace(/[()[\]]/g, '')
+        .replace(/[()[\]]/g, ''),
     );
   let name = header
     .find((line) => /^(?:course\s+)?(?:title|name)\s*:/i.test(line))
     ?.replace(/^[^:]+:/, '')
     .trim();
   let code: string | undefined;
-  for (const value of [...header, filename.replace(/\.pdf$/i, '').replace(/_/g, ' ')]) {
+  for (const value of [...header, filename.replace(/\.(?:pdf|docx)$/i, '').replace(/_/g, ' ')]) {
     if (/prerequisite|corequisite|textbook|instructor|telephone|@|https?:/i.test(value)) continue;
     const matches = [...value.replace(fixedYear, '').matchAll(new RegExp(coursePattern, 'gi'))].filter(
-      (m) => !excluded.test(m[1]) && (!/^20\d\d$/.test(m[2]) || /^[A-Z]{2,9}$/.test(m[1]))
+      (m) => !excluded.test(m[1]) && (!/^20\d\d$/.test(m[2]) || /^[A-Z]{2,9}$/.test(m[1])),
     );
     if (!matches.length) continue;
     const m = matches[0];
     code = (m[1] + ' ' + m[2]).toUpperCase();
     const candidates = [
-      clean(value.replace(m[0], '')),
+      clean(value.replace(m[0], '')).replace(/^[“"]|[”"]$/g, ''),
       header[header.indexOf(value) + 1],
       header[header.indexOf(value) - 1],
     ];
@@ -125,10 +125,10 @@ function identity(lines: string[], filename: string) {
             t.length > 2 &&
             t.length <= 100 &&
             /[a-z]/i.test(t) &&
-            !coursePattern.test(t) &&
+            !coursePattern.test(t.replace(/\b(?:1[0-9]|20)\d{2}\b/g, '')) &&
             !/\b(?:instructor|grading|professor|evaluation|university|semester|department|faculty|school|course description|assignments?|lectures?|office hours|term|email|assessments?)\b|@|%|^https/i.test(
-              t
-            )
+              t,
+            ),
         );
     break;
   }
@@ -136,18 +136,262 @@ function identity(lines: string[], filename: string) {
     courseCode: code ?? null,
     courseName: name
       ? clean(name)
-          .replace(coursePattern, '')
+          .replace(/^[A-Z]{2,12}\s+\d[A-Z]\w{1,5}\b/i, '')
           .replace(/^[\s:–—-]+/, '')
           .slice(0, 100) || null
       : null,
   };
 }
 type Item = SyllabusDraft['assessments'][number];
+// Treat a recognizable grading breakdown as a roster. Link schedule rows
+// to that roster rather than turning every dated sentence into another task.
+function gradingRows(rows: PdfRow[], year: string | undefined, warnings: Set<string>): Item[] | undefined {
+  const raw = rows.map((r) => r.text.trim()),
+    lines = raw.map(strip);
+  const output: Item[] = [];
+  const datedLabels = lines.flatMap((line, j) =>
+    line.length <= 220 && /(?:\bdue\b|week of)/i.test(line) && line.includes('%') ? [j] : [],
+  );
+  const add = (title: string, date: string | null, weight: number | null, ...indices: number[]) => {
+    const evidence = [...new Set(indices)]
+      .map((i) => rowEvidence(rows[i]))
+      .map((e) => ({ ...e, text: e.text.slice(0, 480) }));
+    output.push({ title: title.slice(0, 150), dueDate: date, weightPercent: weight, evidence });
+  };
+  const isDate = (s: string) => s?.match(datePattern)?.length === 1 && !strip(s.replace(datePattern, ''));
+  const breakdown = /^(?:[•▪●*-]\s*|\d+[.)]\s+)(.{2,90}?)\s*[:,–—-]\s*(\d+(?:\.\d+)?)\s*%/;
+  const listed = raw.flatMap((line, i) => {
+    const m = line.match(breakdown);
+    return m && !policy.test(line) && +m[2] <= 100 ? [{ i, title: strip(m[1]), weight: +m[2] }] : [];
+  });
+  // Repeated marking options are alternatives, never additive.
+  const options = lines.findIndex((l) => /option\s+A\b.*option\s+B\b/i.test(l));
+  if (options >= 0) {
+    const categories = [];
+    for (let i = options + 1; i < Math.min(options + 18, rows.length); i++) {
+      const cells = raw[i].split(/\t+/);
+      if (cells.length < 3 || !cells[1].includes('%') || !cells[2].includes('%')) break;
+      categories.push({ i, cells });
+    }
+    if (categories.length >= 2 && categories.some((c) => task.test(c.cells[0]))) {
+      warnings.add(
+        'Alternative grading schemes found. Check the two options before entering weights. A dropped score cannot be predicted.',
+      );
+      for (const { i, cells } of categories) {
+        const name = strip(cells[0].split('(')[0]);
+        const base = name.toLowerCase().replace(/s$/, '');
+        const each = cells[1].match(/(\d+(?:\.\d+)?)%\s*each/i);
+        const count = output.length;
+        let due = -1;
+        for (const [j, line] of raw.entries()) {
+          const parts = line.split(/\t+/);
+          if (/release/i.test(line) && /due/i.test(line)) due = parts.findIndex((x) => /due/i.test(x));
+          if (
+            parts.length < 2 ||
+            parts[0].replace(/\s*#?\d+$/, '').toLowerCase() !== base ||
+            !/[0-9]$/.test(parts[0])
+          )
+            continue;
+          const date = dueDate(parts[due > 0 ? due : 1] || '', year);
+          if (date) add(parts[0], date, each ? +each[1] : null, i, j);
+        }
+        if (count === output.length) add(name, null, null, i);
+      }
+      return output;
+    }
+  }
+  const table = lines.findIndex(
+    (l) => /assessment|evaluation|component/i.test(l) && /due date/i.test(l) && /weight/i.test(l),
+  );
+  if (
+    table >= 0 &&
+    lines.slice(table + 1, table + 25).some((l, k) => isDate(l) && /^[-–⁃]/.test(raw[table + k + 2] || ''))
+  ) {
+    // Some PDF tables have dates just above the corresponding indented task.
+    for (let i = table + 1; i < rows.length; i++) {
+      if (/^\d+$/.test(lines[i])) continue;
+      if (isDate(lines[i]) && /^[-–⁃]/.test(raw[i + 1] || '')) {
+        const title = strip(lines[i + 1].replace(weightPattern, ''));
+        add(title, dueDate(lines[i], year), null, i, i + 1);
+        i++;
+        continue;
+      }
+      const cells = raw[i].split(/\t+/),
+        weight = cells.at(-1)?.match(/^(\d+(?:\.\d+)?)%$/);
+      if (!weight) break;
+      if (isDate(lines[i + 1]) && /^[-–⁃]/.test(raw[i + 2] || '')) {
+        const start = output.length,
+          group = i;
+        while (isDate(lines[i + 1]) && /^[-–⁃]/.test(raw[i + 2] || '')) {
+          const w = lines[i + 2].match(/(\d+(?:\.\d+)?)%$/);
+          add(
+            strip(lines[i + 2].replace(weightPattern, '')),
+            dueDate(lines[i + 1], year),
+            w ? +w[1] : null,
+            group,
+            i + 1,
+            i + 2,
+          );
+          i += 2;
+        }
+        const children = output.slice(start);
+        if (children.some((c) => c.weightPercent === null)) {
+          const shared = children.findIndex((c) => c.weightPercent !== null);
+          if (shared > 0 && children.slice(0, shared).every((c) => c.weightPercent === null)) {
+            warnings.add(
+              'The first ' +
+                (shared + 1) +
+                ' milestones may share ' +
+                children[shared].weightPercent +
+                '%. Confirm how the marks are split.',
+            );
+            children[shared].weightPercent = null;
+          }
+          warnings.add(
+            cells[0] +
+              ' is worth ' +
+              weight[1] +
+              '% overall. Check shared weights for the milestones. The total is not counted twice.',
+          );
+        }
+      } else add(cells[0], dueDate(cells.slice(1, -1).join(' '), year), +weight[1], i);
+    }
+    if (output.length >= 2) return output;
+    output.length = 0;
+  }
+  if (
+    listed.length >= 2 &&
+    listed.length <= 150 &&
+    listed.some((l) => task.test(l.title) || /quiz|exercise|project/i.test(l.title))
+  ) {
+    const key = (s: string) =>
+      s
+        .toLowerCase()
+        .replace(/\([^)]*\)/g, '')
+        .replace(/[^a-z0-9]/g, '');
+    for (const [k, { i, title, weight }] of listed.entries()) {
+      const next = Math.min(listed[k + 1]?.i ?? rows.length, i + 12);
+      const detail = lines.slice(i, next).join(' ');
+      const continued =
+        /^(?:and\s+)?(?:\(?\d+%\/|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d)/i.test(
+          lines[i + 1] || '',
+        );
+      const head = lines.slice(i, continued ? i + 2 : i + 1).join(' ');
+      const dates = [...head.matchAll(datePattern)].map((m) =>
+        notFixed.test(head) ? null : dueDate(m[0], year),
+      );
+      const refs = continued ? [i, i + 1] : [i];
+      if (dates.length > 1 && !/\b(?:release[d]?|opens?|available from)\b/i.test(head)) {
+        const unit = head.match(/(?:x\s*|\()(\d+(?:\.\d+)?)\s*%\s*(?:\/|each|\))/i);
+        const per = unit && Math.abs(+unit[1] * dates.length - weight) < 0.01 ? +unit[1] : null;
+        const allDates = [...new Set(detail.match(datePattern))];
+        const conflict = allDates.length > dates.length;
+        if (conflict)
+          warnings.add(
+            'Conflicting dates for ' +
+              title +
+              ' (' +
+              allDates.join(', ') +
+              '). Confirm the first deadline before including it.',
+          );
+        if (!per)
+          warnings.add(title + ' weighs ' + weight + '% in total. Individual weights are not specified.');
+        dates.forEach((date, j) =>
+          add(
+            title.replace(/ies$/, 'y').replace(/ses$/, 'se') + ' ' + (j + 1),
+            conflict && j === 0 ? null : date,
+            per,
+            ...refs,
+          ),
+        );
+        continue;
+      }
+      if (/ongoing/i.test(head)) {
+        const limit = detail.match(/at least [^.]{1,110}before [^.]{1,32}/i);
+        if (limit) warnings.add(title + ' are ongoing. ' + limit[0] + '.');
+        add(title, null, weight, i);
+        continue;
+      }
+      let date = dueDate(head, year);
+      if (!date && !dates.length && !notFixed.test(head)) {
+        for (const j of datedLabels) {
+          if (j === i) continue;
+          const line = lines[j];
+          const label = line.split(/[:%]/)[0].replace(/\s+\d+$/, '');
+          const stem = (s: string) => key(s.replace(/\blibrary\b/gi, ''));
+          if (stem(title) !== stem(label) || !line.includes(weight + '%')) continue;
+          if (refs.length < 4) refs.push(j);
+          if (/week of/i.test(line)) {
+            warnings.add(title + ' has a tutorial week but no exact date.');
+            break;
+          }
+          const match = dueDate(line, year);
+          if (date && match && date !== match) {
+            date = null;
+            warnings.add(title + ' has conflicting deadlines.');
+            break;
+          }
+          date ??= match;
+        }
+      }
+      add(title, date, weight, ...refs);
+    }
+    return output;
+  }
+  const grid = raw.flatMap((l, i) => {
+    const m = l.match(/^([^\t%]{2,80})\t+\s*(\d+(?:\.\d+)?)\s*%$/);
+    return m && task.test(m[1]) ? [{ i, title: strip(m[1]), weight: +m[2] }] : [];
+  });
+  if (grid.length >= 3 && grid.reduce((v, r) => v + r.weight, 0) === 100) {
+    for (const { i, title, weight } of grid) {
+      const base = title
+        .toLowerCase()
+        .replace(/ test$/, '')
+        .replace(/s$/, '');
+      const j = lines.findIndex(
+        (l) =>
+          l.length < 350 &&
+          !policy.test(l) &&
+          l.toLowerCase().includes(base) &&
+          !!l.match(datePattern) &&
+          /tentative|due|scheduled for/i.test(l),
+      );
+      if (j >= 0 && notFixed.test(lines[j]))
+        warnings.add(
+          title +
+            ' has a tentative date (' +
+            lines[j].match(datePattern)![0] +
+            '). Confirm before including it.',
+        );
+      add(title, j < 0 ? null : dueDate(lines[j], year), weight, i, ...(j >= 0 ? [j] : []));
+    }
+    return output;
+  }
+}
+
 export function interpretRows(rows: PdfRow[], filename: string): SyllabusDraft {
   const lines = rows.map((r) => strip(r.text));
   const years = new Set([...lines.slice(0, 32).join('\n').matchAll(fixedYear)].map((m) => m[1] || m[2]));
   const year = years.size === 1 ? [...years][0] : undefined;
   const warnings = new Set<string>();
+  const course = identity(lines, filename);
+  const fileCode = filename.match(/^(?:[A-Z]{2,12}[ _-]+)?(\d[A-Z][A-Z0-9]\d)\b/i)?.[1]?.toUpperCase();
+  if (fileCode && course.courseCode && !course.courseCode.endsWith(fileCode)) {
+    warnings.add(
+      'The file name says ' +
+        fileCode +
+        ' but the document says ' +
+        course.courseCode +
+        '. Enter the correct course code before saving.',
+    );
+    course.courseCode = null;
+  }
+  const roster = gradingRows(rows, year, warnings);
+  if (roster) {
+    if (roster.length > 150)
+      warnings.add('Showing the first 150 items. Check the remaining deadlines separately.');
+    return { ...course, assessments: roster.slice(0, 150), warnings: [...warnings] };
+  }
   const results = new Map<string, Item>();
   const conflicts = new Set<string>();
   for (const [index, row] of rows.entries()) {
@@ -190,12 +434,12 @@ export function interpretRows(rows: PdfRow[], filename: string): SyllabusDraft {
         .replace(weightPattern, ' ')
         .replace(
           /\b(?:due(?: date)?|deadline|weight(?:ing)?|worth|released?|opens?|posted|submit by|TBA|TBD|tentative|on|at|by|is|will be|each|of (?:the )?final grade)\b/gi,
-          ' '
+          ' ',
         )
         .replace(/\b(?:mon|tue|wed|thu|fri|sat|sun)(?:day|sday|nesday|rsday|urday)?\b/gi, ' ')
         .replace(/\b\d{1,2}:\d{2}\s*(?:[ap]\.?m\.?)?/gi, ' ')
         .replace(/[()[\]|:]/g, ' ')
-        .replace(/\s+[-–—]+\s*$/g, '')
+        .replace(/\s+[-–—]+\s*$/g, ''),
     );
     if (!title || title.length > 150 || /^(?:total|week \d+|weight|assessments?|course grade)$/i.test(title))
       continue;
@@ -216,7 +460,7 @@ export function interpretRows(rows: PdfRow[], filename: string): SyllabusDraft {
         prior.dueDate = null;
         prior.weightPercent = null;
         warnings.add(
-          'Repeated titles with different dates or weights need review. Add separate rows if needed.'
+          'Repeated titles with different dates or weights need review. Add separate rows if needed.',
         );
       } else {
         prior.dueDate ??= date;
@@ -233,7 +477,7 @@ export function interpretRows(rows: PdfRow[], filename: string): SyllabusDraft {
   if (lines.some((line) => /\b(?:[a-z]+)\s+term\b/i.test(line)) && years.size > 1)
     warnings.add('Multiple term years were detected. Check dates against the PDF.');
   if (!results.size) warnings.add('No graded items were detected. Add any that appear in your syllabus.');
-  return { ...identity(lines, filename), assessments: [...results.values()], warnings: [...warnings] };
+  return { ...course, assessments: [...results.values()], warnings: [...warnings] };
 }
 export async function localPreview(input: SyllabusImport, s: StudentContext): Promise<SyllabusResult> {
   const layout = await extractPdfLayout(input, { allowImageOnly: true });
@@ -265,7 +509,7 @@ export async function localPreview(input: SyllabusImport, s: StudentContext): Pr
             gradePercent: null,
           },
         ]
-      : []
+      : [],
   );
   return { course, source: 'local', warnings: draft.warnings, assessments, draft };
 }

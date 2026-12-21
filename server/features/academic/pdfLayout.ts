@@ -1,3 +1,4 @@
+import { wordLayout } from './wordLayout';
 import type { SyllabusImport, SourceEvidence } from '../../../shared/types';
 import { ServiceError } from '../../core/errors';
 
@@ -38,14 +39,19 @@ const pageLimit = 100,
 
 export function pdfBytes(input: SyllabusImport) {
   if (
-    !/\.pdf$/i.test(input.filename) ||
+    !/\.(pdf|docx)$/i.test(input.filename) ||
     input.pdfBase64.length > 14000000 ||
     !/^[A-Za-z0-9+/]+={0,2}$/.test(input.pdfBase64.replace(/\s/g, ''))
   )
-    throw new ServiceError('INVALID_INPUT', 'Choose a valid syllabus PDF under 10 MB.');
+    throw new ServiceError('INVALID_INPUT', 'Choose a valid PDF or DOCX under 10 MB.');
   const bytes = Buffer.from(input.pdfBase64, 'base64');
-  if (bytes.length > 10 * 1024 * 1024 || bytes.subarray(0, 5).toString() !== '%PDF-')
-    throw new ServiceError('INVALID_INPUT', 'Choose a valid syllabus PDF under 10 MB.');
+  if (
+    bytes.length > 10 * 1024 * 1024 ||
+    (/\.docx$/i.test(input.filename)
+      ? bytes.subarray(0, 4).toString('hex') !== '504b0304'
+      : bytes.subarray(0, 5).toString() !== '%PDF-')
+  )
+    throw new ServiceError('INVALID_INPUT', 'Choose a valid PDF or DOCX under 10 MB.');
   return bytes;
 }
 
@@ -74,7 +80,7 @@ export const rowEvidence = (row: PdfRow): SourceEvidence => ({
 
 export function tableCellRole(row: PdfRow, cell: PdfCell): TableRole | undefined {
   return row.tableColumns?.reduce((best, column) =>
-    Math.abs(column.x - cell.x) < Math.abs(best.x - cell.x) ? column : best
+    Math.abs(column.x - cell.x) < Math.abs(best.x - cell.x) ? column : best,
   ).role;
 }
 
@@ -83,17 +89,17 @@ export function columnsFromHeader(row: PdfRow): TableColumn[] | undefined {
   const cols = row.cells.map(({ text, x, width }): TableColumn => {
     const title =
       /^(?:assignments?\s*\/\s*evaluations?|assessments?\s*\/\s*(?:assignments?|evaluations?))$/i.test(
-        text
+        text,
       ) ||
       /^(?:(?:method of |graded )?(?:assessment|evaluation)(?: (?:task|type|item|method))?s?|assignments?|tasks?|components?|items?(?: graded)?|grade components?)$/i.test(
-        text
+        text,
       );
     const weight =
       /^(?:%|(?:grade )?weight(?:ing)?s?(?:\s*\(?%\)?)?|% of (?:final )?grade|percentage|value)$/i.test(text);
     const deadline = /^(?:due(?: date)?s?|deadlines?|submission date|assessment date)$/i.test(text);
     const release =
       /^(?:releas(?:e|ed|es)(?: (?:on|date))?|opens?(?: on| date)?|available(?: on| from)?|posted(?: on| date)?)$/i.test(
-        text
+        text,
       );
     return {
       x: x + width / 2,
@@ -113,7 +119,8 @@ export function columnsFromHeader(row: PdfRow): TableColumn[] | undefined {
   if (
     cols.some((c) => c.role === 'title') &&
     cols.some(
-      (c) => c.role === 'weight' || c.role === 'date' || c.role === 'scheduleDate' || c.role === 'releaseDate'
+      (c) =>
+        c.role === 'weight' || c.role === 'date' || c.role === 'scheduleDate' || c.role === 'releaseDate',
     )
   )
     return cols;
@@ -182,7 +189,7 @@ function markStructure(rows: PdfRow[], heights: Map<number, number>) {
       !/\d\s*%|\d{1,2}:\d|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w*\s+\d/i.test(row.text) &&
       (/^[A-Z\s&\d.:–\/-]+$/.test(row.text) ||
         /^(?:[IVX\d.]+\s+)?(?:course (?:requirements|evaluation|information|description)|grading|assessments?|evaluation|office hours|lectures?|tutorials?|laborator\w*|schedule|polic\w*|academic integrity|required readings|references|textbooks|late assignments)\b(?:\s+\w+){0,4}\s*:?$/i.test(
-          row.text
+          row.text,
         ));
     if (header) {
       table = header;
@@ -209,10 +216,11 @@ function markStructure(rows: PdfRow[], heights: Map<number, number>) {
 
 export async function extractPdfLayout(
   input: SyllabusImport,
-  { allowImageOnly = false } = {}
+  { allowImageOnly = false } = {},
 ): Promise<PdfLayout> {
   const started = performance.now(),
     bytes = pdfBytes(input);
+  if (/\.docx$/i.test(input.filename)) return wordLayout(bytes);
   const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
   const loading = getDocument({
     data: new Uint8Array(bytes),
@@ -231,10 +239,10 @@ export async function extractPdfLayout(
         reject(
           new ServiceError(
             'PDF_TIMEOUT',
-            'Reading this PDF took too long. Try a shorter PDF or enter course details manually.'
-          )
+            'Reading this PDF took too long. Try a shorter PDF or enter course details manually.',
+          ),
         ),
-      12000
+      12000,
     );
   });
   try {
@@ -258,7 +266,7 @@ export async function extractPdfLayout(
             if (characters > textLimit)
               throw new ServiceError(
                 'PDF_TOO_LONG',
-                'Upload the course syllabus alone (up to 120,000 text characters).'
+                'Upload the course syllabus alone (up to 120,000 text characters).',
               );
             items.push({
               text: item.str,
@@ -304,7 +312,7 @@ export async function extractPdfLayout(
       'INVALID_PDF',
       encrypted
         ? 'This PDF is password protected. Upload an unlocked copy.'
-        : 'Could not read this PDF. Choose a valid text PDF or enter the course manually.'
+        : 'Could not read this PDF. Choose a valid text PDF or enter the course manually.',
     );
   } finally {
     clearTimeout(timer);
@@ -314,7 +322,7 @@ export async function extractPdfLayout(
   if (!allowImageOnly && text.replace(/\s/g, '').length < 20)
     throw new ServiceError(
       'NO_PDF_TEXT',
-      'No readable text found. Scanned PDFs need OCR. You can open this PDF and enter the course details manually.'
+      'No readable text found. Scanned PDFs need OCR. You can open this PDF and enter the course details manually.',
     );
   const tables = markStructure(rows, heights);
   return { text, rows, pages, tables, milliseconds: performance.now() - started };
