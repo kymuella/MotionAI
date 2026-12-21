@@ -31,10 +31,10 @@ const normalize = (text: string) =>
 const message = (error: unknown) =>
   error instanceof Error ? error.message.replace(/^[A-Z_]+: /, '') : 'Could not read the file. Try again.';
 async function read(file: File): Promise<Upload> {
-  if (!/\.pdf$/i.test(file.name) || !file.size || file.size > 10 * 1024 * 1024)
-    throw new Error('Choose a non-empty PDF up to 10 MB.');
+  if (!/\.(pdf|docx)$/i.test(file.name) || !file.size || file.size > 10 * 1024 * 1024)
+    throw new Error('Choose a non-empty PDF or DOCX up to 10 MB.');
   if (file.name.length > 200) throw new Error('Shorten the filename to 200 characters or fewer.');
-  if ((await file.slice(0, 5).text()) !== '%PDF-')
+  if (/\.pdf$/i.test(file.name) && (await file.slice(0, 5).text()) !== '%PDF-')
     throw new Error('This file is not a PDF. Export it as a PDF and try again.');
   const pdfBase64 = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
@@ -75,6 +75,7 @@ export function SetupUpload({ s, save, dirty, go }: EditorProps & Pick<Screen, '
   const existing = s.courses.find((c) => c.id === draft?.existingCourseId);
   const working = !!status || !!pending;
   const attached = s.assessments.filter((a) => a.courseId === existing?.id);
+  const isWord = /\.docx$/i.test(upload?.file.name || '');
   const rows = draft?.rows || [];
   const selected = rows.filter((r) => r.include);
   const total =
@@ -96,21 +97,29 @@ export function SetupUpload({ s, save, dirty, go }: EditorProps & Pick<Screen, '
     return '';
   };
   const incomplete = selected.filter(issue);
+  const canTrack = (row: Row) => !row.include && !row.weightPercent && !issue({ ...row, weightPercent: '0' });
+  const unweighted = rows.filter(canTrack).length;
   useEffect(
     () => () => {
       version.current++;
     },
-    []
+    [],
   );
   useEffect(() => {
     if (!upload) {
       setSource('');
       return;
     }
-    const url = URL.createObjectURL(new Blob([upload.file], { type: 'application/pdf' }));
+    const url = URL.createObjectURL(
+      new Blob([upload.file], {
+        type: isWord
+          ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+          : 'application/pdf',
+      }),
+    );
     setSource(url);
     return () => URL.revokeObjectURL(url);
-  }, [upload]);
+  }, [upload, isWord]);
   function clear() {
     version.current++;
     setUpload(undefined);
@@ -145,7 +154,8 @@ export function SetupUpload({ s, save, dirty, go }: EditorProps & Pick<Screen, '
         title: a.title,
         dueDate: a.dueDate ?? '',
         weightPercent: a.weightPercent === null ? '' : String(a.weightPercent),
-        include: true,
+        include:
+          !!a.dueDate && a.dueDate >= semester.start && a.dueDate <= semester.end && a.weightPercent !== null,
         evidence: 'evidence' in a ? a.evidence : undefined,
       })),
       warnings: d?.warnings ?? result.warnings,
@@ -178,7 +188,7 @@ export function SetupUpload({ s, save, dirty, go }: EditorProps & Pick<Screen, '
         ? 'Reading your syllabus…'
         : mode === 'ai'
           ? 'Extracting with AI…'
-          : 'Preparing VoiceOS…'
+          : 'Preparing VoiceOS…',
     );
     try {
       const item = upload?.file === file ? upload : await read(file);
@@ -228,7 +238,7 @@ export function SetupUpload({ s, save, dirty, go }: EditorProps & Pick<Screen, '
     if (selected.length && total > 100.01)
       return report('The combined weight exceeds 100%. Check the rows for overlapping categories.');
     lock.current = true;
-    show('Saving course and PDF…');
+    show('Saving course and syllabus…');
     report('');
     try {
       await save(async () => {
@@ -270,7 +280,7 @@ export function SetupUpload({ s, save, dirty, go }: EditorProps & Pick<Screen, '
         <h2>{saved.course.code} saved</h2>
         <p>
           {saved.course.name} · {saved.assessments.length}{' '}
-          {saved.assessments.length === 1 ? 'deadline' : 'deadlines'} added. The original PDF is in Course
+          {saved.assessments.length === 1 ? 'deadline' : 'deadlines'} added. The original file is in Course
           documents.
         </p>
         <div className="row-actions">
@@ -294,8 +304,8 @@ export function SetupUpload({ s, save, dirty, go }: EditorProps & Pick<Screen, '
       <h2>{draft ? 'Review your syllabus' : 'Upload a syllabus'}</h2>
       <p>
         {draft
-          ? 'Check the details before saving. Untick any items you want to leave out.'
-          : 'Choose a PDF to find the course, deadlines and grade weights automatically. You’ll review the results before anything is saved.'}
+          ? 'Only checked items will be saved. Select a skipped item to fill in missing details.'
+          : 'Choose a PDF or Word document to find the course, deadlines and grade weights automatically. You’ll review the results before anything is saved.'}
       </p>
       {!upload && !status && (
         <label
@@ -309,17 +319,17 @@ export function SetupUpload({ s, save, dirty, go }: EditorProps & Pick<Screen, '
             e.preventDefault();
             highlight(false);
             const files = e.dataTransfer.files;
-            if (files.length !== 1) report('Choose one PDF at a time.');
+            if (files.length !== 1) report('Choose one file at a time.');
             else void scan(files[0]);
           }}
         >
           <Icon name="upload" size={29} />
-          <strong>Drop a PDF here or choose a file</strong>
-          <span>Text-based PDF · Up to 10 MB</span>
+          <strong>Drop a PDF or DOCX here or choose a file</strong>
+          <span>Searchable PDF or Word document · Up to 10 MB</span>
           <input
             type="file"
-            accept=".pdf,application/pdf"
-            aria-label="Upload syllabus PDF"
+            accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            aria-label="Upload syllabus PDF or DOCX"
             onChange={(e) => {
               const f = e.target.files?.[0];
               e.target.value = '';
@@ -331,7 +341,13 @@ export function SetupUpload({ s, save, dirty, go }: EditorProps & Pick<Screen, '
       {upload && (
         <div className="pdf-file">
           <Icon name="file" />
-          <a href={source} target="_blank" rel="noreferrer" title="Open original PDF">
+          <a
+            download={isWord ? upload.file.name : undefined}
+            href={source}
+            target="_blank"
+            rel="noreferrer"
+            title="Open original file"
+          >
             {upload.file.name} ↗
           </a>
           <button
@@ -369,7 +385,7 @@ export function SetupUpload({ s, save, dirty, go }: EditorProps & Pick<Screen, '
           {error}
         </p>
       )}
-      {upload && !working && (
+      {upload && !isWord && !working && (
         <details className="other-readers">
           <summary>Other ways to read this PDF</summary>
           <p>
@@ -458,16 +474,39 @@ export function SetupUpload({ s, save, dirty, go }: EditorProps & Pick<Screen, '
             </>
           ) : (
             <p>
-              Existing grades, course details and goals will stay the same. Only new assessments and this PDF
+              Existing grades, course details and goals will stay the same. Only new assessments and this file
               will be added.
             </p>
           )}
           <div className="section-heading">
-            <h3>Assessments · {selected.length}</h3>
+            <h3>
+              Selected {selected.length} of {rows.length}
+            </h3>
             <strong className={total > 100.01 ? 'bad' : ''}>
               {Number(total.toFixed(2))}% {existing ? 'combined' : 'total'}
             </strong>
           </div>
+          {unweighted > 0 && (
+            <div className="import-problem">
+              <p>
+                {unweighted} dated {unweighted === 1 ? 'item has' : 'items have'} no individual weight. You
+                can track these deadlines without counting them toward your grade.
+              </p>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() =>
+                  change({
+                    rows: rows.map((row) =>
+                      canTrack(row) ? { ...row, weightPercent: '0', include: true } : row,
+                    ),
+                  })
+                }
+              >
+                Include {unweighted} at 0%
+              </button>
+            </div>
+          )}
           {total > 100.01 && (
             <p className="import-problem">
               Review the weights. A category and its individual items may count the same work twice.
@@ -494,7 +533,9 @@ export function SetupUpload({ s, save, dirty, go }: EditorProps & Pick<Screen, '
           )}
           {rows.map((row, i) => (
             <fieldset key={i} className={'review-row' + (row.include && issue(row) ? ' needs-check' : '')}>
-              <legend>Assessment {i + 1}</legend>
+              <legend>
+                {row.include ? 'Assessment ' + (i + 1) : 'Skipped · ' + (issue(row) || 'Optional')}
+              </legend>
               <div className="section-heading">
                 <label>
                   <input
@@ -506,6 +547,14 @@ export function SetupUpload({ s, save, dirty, go }: EditorProps & Pick<Screen, '
                 </label>
                 {row.include && <small>{issue(row)}</small>}
               </div>
+              {!row.include && (
+                <p>
+                  {row.dueDate
+                    ? dateLabel(row.dueDate, { month: 'short', day: 'numeric', year: 'numeric' })
+                    : 'Date unconfirmed'}{' '}
+                  · {row.weightPercent ? row.weightPercent + '%' : 'Weight unconfirmed'}
+                </p>
+              )}
               {row.include && (
                 <div className="assessment-fields">
                   <label>
@@ -542,11 +591,16 @@ export function SetupUpload({ s, save, dirty, go }: EditorProps & Pick<Screen, '
                   </label>
                 </div>
               )}
-              {row.evidence?.map((item, j) => (
-                <small className="pdf-line" key={j}>
-                  Page {item.page} · {item.text}
-                </small>
-              ))}
+              {!!row.evidence?.length && (
+                <details open={!!issue(row)}>
+                  <summary>Source text</summary>
+                  {row.evidence.map((item, j) => (
+                    <small className="pdf-line" key={j}>
+                      {isWord ? item.locator : 'Page ' + item.page} · {item.text}
+                    </small>
+                  ))}
+                </details>
+              )}
             </fieldset>
           ))}
           <button
@@ -561,13 +615,18 @@ export function SetupUpload({ s, save, dirty, go }: EditorProps & Pick<Screen, '
           </button>
           <p>
             {existing ? '' : 'New courses start with an 85% target and a four-hour weekly goal. '}
-            {!selected.length ? 'No deadlines will be added. ' : ''}The original PDF will be saved with the
+            {!selected.length ? 'No deadlines will be added. ' : ''}The original file will be saved with the
             course.
           </p>
           <div className="row-actions">
             <button
               type="submit"
-              disabled={!!duplicate || !!incomplete.length || (selected.length > 0 && total > 100.01)}
+              disabled={
+                (!existing && (!normalize(draft.code) || !draft.name.trim())) ||
+                !!duplicate ||
+                !!incomplete.length ||
+                (selected.length > 0 && total > 100.01)
+              }
             >
               Confirm &amp; save course
             </button>

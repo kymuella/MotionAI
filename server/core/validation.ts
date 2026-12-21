@@ -14,6 +14,10 @@ const pdf = z.object({
   filename: z.string().trim().max(200).regex(/\.pdf$/i),
   pdfBase64: z.string().max(14000000).regex(/^JVBER[A-Za-z0-9+/=\r\n]*$/)
 });
+const word=z.object({
+  filename:z.string().trim().max(200).regex(/\.docx$/i),
+  pdfBase64:z.string().max(14000000).regex(/^UEsD[A-Za-z0-9+/=]+$/)
+});
 const identity = {
   code:z.string().trim().min(1).max(30), name:z.string().trim().min(1).max(100),
   color:z.string().regex(/^#[0-9a-fA-F]{6}$/), icon:z.enum(courseIcons).optional()
@@ -46,8 +50,10 @@ export const schemas: Record<ServiceName, z.ZodType> = {
   removeDocument: z.object({id}),
   getStudentContext: z.object({}), getAcademicProgress: z.object({}),
   updateStudentProfile: z.object({ patch: z.object({ name: z.string().min(1).max(100).optional(), preferredSessionMinutes: z.number().int().min(5).max(240).optional(), studyPreference: z.enum(['morning','afternoon','evening']).optional() }).strict() }),
-  importSyllabus: z.discriminatedUnion('mode', [
+  importSyllabus: z.union([
     pdf.extend({mode:z.enum(['local','ai']).optional()}),
+    word.extend({mode:z.literal('local')}).strict(),
+    word.extend({mode:z.literal('confirm'),review}).strict(),
     pdf.extend({mode:z.literal('confirm'),review}).strict()
   ]),
   generateSemesterPlan: range, getSchedule: range,
