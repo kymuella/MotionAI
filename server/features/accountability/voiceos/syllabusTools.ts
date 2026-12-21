@@ -2,12 +2,12 @@ import { z } from 'zod';
 import type { ApplicationServices } from '../../../../shared/services';
 import { validatedSchema } from '../../academic/syllabus';
 import type { ToolDefinition } from './tools';
-import {motionApiUrl} from './httpServices';
+import {motionApiUrl,voiceHeaders} from './httpServices';
 
 export function syllabusTools(services: ApplicationServices): ToolDefinition[] {
   async function call(path: string, input: unknown) {
     const response = await fetch(`${motionApiUrl().replace(/\/+$/, '')}/api/voice/syllabus/${path}`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input), signal: AbortSignal.timeout(15000),
+      method: 'POST', redirect:'error',headers: { ...voiceHeaders(motionApiUrl()),'Content-Type': 'application/json' }, body: JSON.stringify(input), signal: AbortSignal.timeout(15000),
     });
     const body = await response.json();
     if (!response.ok) throw new Error(body.error?.message || 'Syllabus request failed.');

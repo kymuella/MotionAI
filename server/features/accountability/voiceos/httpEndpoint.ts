@@ -1,3 +1,4 @@
+import {onErase} from '../../../core/privacy';
 import type {Express} from 'express';
 import {randomUUID,timingSafeEqual} from 'node:crypto';
 import {StreamableHTTPServerTransport} from '@modelcontextprotocol/sdk/server/streamableHttp.js';
@@ -10,6 +11,7 @@ export function mountMcpEndpoint(app:Express){
  const sessions=new Map<string,{transport:StreamableHTTPServerTransport;touched:number}>();
  // Bounded, temporary presentation cache. All academic writes still use Store.
  const activity:Array<{id:string;semesterId:string;at:number;response:AssistantResponse}>=[];
+ onErase(()=>{activity.length=0});
  app.get('/api/voice/activity',(req,res)=>{
   const semesterId=req.query.semesterId,after=req.query.after;
   if(typeof semesterId!=='string'||!semesterId||semesterId.length>200||(after!==undefined&&(typeof after!=='string'||after.length>200))){res.status(400).json({error:'Choose a valid semester and activity cursor.'});return;}
@@ -21,7 +23,7 @@ export function mountMcpEndpoint(app:Express){
  app.all('/mcp',async(req,res)=>{
   try{
    const token=process.env.MOTION_MCP_TOKEN;
-   if(!token&&process.env.NODE_ENV==='production'){res.status(503).json({error:'MCP access is not configured.'});return;}
+   if(!token&&process.env.NODE_ENV!=='test'){res.status(503).json({error:'MCP access is not configured.'});return;}
    if(token){
     const actual=Buffer.from(req.header('authorization')||'');const expected=Buffer.from(`Bearer ${token}`);
     if(actual.length!==expected.length||!timingSafeEqual(actual,expected)){res.setHeader('WWW-Authenticate','Bearer');res.status(401).json({error:'A valid Motion MCP access token is required.'});return;}

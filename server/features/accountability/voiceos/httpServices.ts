@@ -16,7 +16,7 @@ export function createHttpServices(baseUrl = motionApiUrl()): ApplicationService
     try {
       response = await fetch(`${base}/api/services/${name}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...(sendSemester ? { 'X-Semester-Id': activeSemester } : {}) },
+        redirect:'error',headers: { ...voiceHeaders(base),'Content-Type': 'application/json', ...(sendSemester ? { 'X-Semester-Id': activeSemester } : {}) },
         body: JSON.stringify(input),
         signal: AbortSignal.timeout(8000)
       });
@@ -54,10 +54,20 @@ export function createHttpServices(baseUrl = motionApiUrl()): ApplicationService
     createSemester: input => call('createSemester', input),
     selectSemester: input => call('selectSemester', input),
     updateSemester: input => call('updateSemester', input),
+    updateWorkspace:i=>call('updateWorkspace',i),requestDeletion:i=>call('requestDeletion',i),
     saveCourse: input => call('saveCourse', input),
     saveAssessment: input => call('saveAssessment', input),
     saveDocument: input => call('saveDocument', input),
     removeDocument: input => call('removeDocument', input),
     addCommitment: input => call('addCommitment', input)
   };
+}
+
+export function voiceHeaders(url:string):Record<string,string>{
+  const token=process.env.MOTION_MCP_TOKEN;
+  if(!token)return {};
+  const target=new URL(url);
+  if(target.protocol!=='https:'&&!['localhost','127.0.0.1','[::1]'].includes(target.hostname))
+    throw new Error('Use HTTPS for remote Motion connections.');
+  return {Authorization:'Bearer '+token};
 }

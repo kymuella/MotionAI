@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "com.motionai.planner",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "name": "Motion Planner",
   "summary": "Chat naturally with Mr. Motion and manage your live academic calendar, courses, notes and study plan.",
   "description": "VoiceOS tools for MotionAI shared planner services, with protected history and reviewed major schedule changes. Supports the hosted authenticated /mcp endpoint or a local API bridge.",
@@ -54,6 +54,152 @@
     ]
   },
   "tools": [
+    {
+      "name": "update_workspace",
+      "title": "Update workspace preferences",
+      "description": "Change the Motion app theme (dark mode, light or original lavender), interface sounds, companion visibility, spoken replies, browser reply voice, reply speed or calendar view. Change only explicitly requested settings. Device voices must be available on the student device.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "theme": {
+            "type": "string",
+            "enum": [
+              "dark",
+              "light",
+              "original"
+            ]
+          },
+          "sounds": {
+            "type": "boolean"
+          },
+          "companion": {
+            "type": "boolean"
+          },
+          "spokenReplies": {
+            "type": "boolean"
+          },
+          "replyVoice": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 150
+          },
+          "replySpeed": {
+            "anyOf": [
+              {
+                "type": "number",
+                "const": 0.85
+              },
+              {
+                "type": "number",
+                "const": 0.96
+              },
+              {
+                "type": "number",
+                "const": 1.1
+              }
+            ]
+          },
+          "calendarView": {
+            "type": "string",
+            "enum": [
+              "Day",
+              "Week",
+              "Month",
+              "Agenda"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "confirmation": {
+        "schemaVersion": 1,
+        "root": {
+          "type": "card",
+          "title": "Update workspace preferences",
+          "children": [
+            {
+              "type": "text",
+              "text": "Save the academic update you described. Major schedule changes still require approval."
+            }
+          ],
+          "footer": [
+            {
+              "type": "actions",
+              "items": [
+                {
+                  "label": "Cancel",
+                  "role": "cancel"
+                },
+                {
+                  "label": "Confirm",
+                  "role": "confirm",
+                  "color": "accent"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "request_deletion",
+      "title": "Review deletion in Motion",
+      "description": "Open an in-app confirmation for deleting a course, the active semester or all personal planner data. Use only on explicit request. Pass the exact course ID for course deletion, otherwise the active semester ID. Never claim deletion before the person completes it in Motion.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "course",
+              "semester",
+              "all"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "kind",
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "confirmation": {
+        "schemaVersion": 1,
+        "root": {
+          "type": "card",
+          "title": "Review deletion in Motion",
+          "children": [
+            {
+              "type": "text",
+              "text": "Save the academic update you described. Major schedule changes still require approval."
+            }
+          ],
+          "footer": [
+            {
+              "type": "actions",
+              "items": [
+                {
+                  "label": "Cancel",
+                  "role": "cancel"
+                },
+                {
+                  "label": "Confirm",
+                  "role": "confirm",
+                  "color": "accent"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
     {
       "name": "reply_in_motion",
       "title": "Chat naturally with Mr. Motion",
@@ -153,11 +299,34 @@
     {
       "name": "save_course",
       "title": "Add or edit a course",
-      "description": "Add a course or edit its name, code, color, difficulty, confidence, target or current grade. For an existing course supply course (name/code/ID) from get_workspace; omitted fields are preserved. For a new course omit course and provide name and code; defaults: purple, difficulty/confidence 3, target 85%, current 0%, goal 240 min/week. Use record_grade for assessment marks, update_goal for weekly goals. Do not create duplicates when editing. Major reflow still needs approval.",
+      "description": "Add a course or edit its name, code, icon, color, difficulty, confidence, target or current grade. For an existing course supply course (name/code/ID) from get_workspace; omitted fields are preserved. For a new course omit course and provide name and code; defaults: purple, difficulty/confidence 3, target 85%, current 0%, goal 240 min/week. Use record_grade for assessment marks, update_goal for weekly goals. Do not create duplicates when editing. Major reflow still needs approval.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
+          "icon": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "book",
+              "math",
+              "code",
+              "atom",
+              "idea",
+              "briefcase",
+              "flask",
+              "leaf",
+              "heart",
+              "globe",
+              "music",
+              "palette",
+              "cap",
+              "progress",
+              "bolt",
+              "scale",
+              "languages"
+            ]
+          },
           "course": {
             "type": "string",
             "minLength": 1,
