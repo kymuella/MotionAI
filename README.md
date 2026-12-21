@@ -14,7 +14,16 @@ Choose **Courses → Import syllabus** and select or drop one PDF (up to 10 MB a
 
 The course, included deadlines, study goal for a new course and original PDF are saved together. Find the PDF under **Courses → Documents**. Use **Preview study plan** to review future sessions. Choose a course icon during import or under **Edit course**.
 
-The public demo is shared. Use sample files there. For lasting storage, keep both the database and upload directory on persistent storage. Free Render storage can reset on restart or deployment.
+## Private planner setup
+
+One account named `admin` owns this planner. The greeting uses the first name from Settings. This version has no public registration. Serve production over HTTPS. Without a valid `MOTION_ADMIN_HASH`, production stays locked.
+
+1. After `npm ci`, generate a verifier locally with a private password of 12–256 characters. In Bash run `read -rs -p "Password: " pw; printf '%s' "$pw" | node --import tsx server/core/setupAdmin.ts; unset pw`. In PowerShell 7 use `Read-Host -MaskInput | node --import tsx server/core/setupAdmin.ts`.
+2. Development reads the ignored file `.env.admin`. For Render, put its single line in the private environment variable `MOTION_ADMIN_HASH` before deploying. Never commit the verifier, store it in a Vite variable or put the password in a command. For rotation, move the existing file aside securely, generate a new verifier and redeploy. Sessions expire after eight hours or a restart.
+3. Set a separate random `MOTION_MCP_TOKEN` for VoiceOS and use Bearer authorization. Refresh the integration to discover all 28 tools. The local bridge and stdio client need the same token. Only point MOTION_API_URL at a trusted server. VoiceOS can request deletion, which requires typed confirmation in the signed-in website.
+4. Use a dedicated persistent directory for DB_PATH and UPLOAD_DIR. Back up separately before deploying to an ephemeral instance. Delete all personal data clears planner records and managed uploads across terms, resets preferences and clears this browser’s Motion storage. It retains admin access, creates an empty term and cannot remove external calendar copies, other devices’ local history, independent backups or an environment-provided recovery snapshot. Retire recovery snapshots after use.
+
+ For lasting storage, keep both the database and upload directory on persistent storage. Free Render storage can reset on restart or deployment.
 
 ## Historical handoff (November 28, 2026)
 
@@ -138,11 +147,11 @@ The browser microphone retains a limited deterministic fallback for the common d
 
 Connect this repository as a Node Web Service on Render, select `main` and the Free plan. Build with `npm ci --include=dev && npm run build`, start with `npm start`, set `NODE_ENV=production`, and use `/api/health` as the health check. `.node-version` selects Node 22. `render.yaml` contains equivalent Blueprint settings. Production listens on `0.0.0.0` and Render's assigned `PORT`; local development continues to use localhost. `HOST` can override the bind address.
 
-This is a shared sample-student demo, not individual authenticated accounts. Local student data and uploads are Git-ignored and are not deployed. Render's free filesystem is ephemeral: edits/uploads can disappear on sleep, restart or redeployment. No provider key is required for the local assistant fallback; optional syllabus AI extraction requires a server-side provider key. Desktop VoiceOS still needs its separate MCP setup. See https://render.com/docs/free for free-tier limits.
+This is a single authenticated planner. Local student data and uploads are Git-ignored and are not deployed. Render's free filesystem is ephemeral: edits/uploads can disappear on sleep, restart or redeployment. No provider key is required for the local assistant fallback; optional syllabus AI extraction requires a server-side provider key. Desktop VoiceOS still needs its separate MCP setup. See https://render.com/docs/free for free-tier limits.
 
 ## Direct hosted VoiceOS connection
 
-VoiceOS can connect directly to the deployed app using `https://motionai-a1p8.onrender.com/mcp` as its MCP Server URL. Set a private MOTION_MCP_TOKEN in Render and use Bearer <token> in VoiceOS Authorization. Production MCP is disabled until a token is configured. The website root is not an MCP endpoint. The hosted endpoint exposes the same 15 tools and writes through the existing API/Store; no local bridge or running laptop server is needed. Keep VoiceOS desktop signed in and its acting-tool confirmations enabled. This does not embed VoiceOS into the browser microphone.
+VoiceOS can connect directly to the deployed app using `https://motionai-a1p8.onrender.com/mcp` as its MCP Server URL. Set a private MOTION_MCP_TOKEN in Render and use Bearer <token> in VoiceOS Authorization. Production MCP is disabled until a token is configured. The website root is not an MCP endpoint. The hosted endpoint exposes the same 28 tools and writes through the existing API/Store; no local bridge or running laptop server is needed. Keep VoiceOS desktop signed in and its acting-tool confirmations enabled. This does not embed VoiceOS into the browser microphone.
 
 The optional localhost bridge and stdio commands remain available. Free Render sleep/restarts can drop MCP sessions; reconnect if VoiceOS reports an expired session. Hosted tools use the app's assigned `PORT` for internal API requests unless `MOTION_API_URL` explicitly overrides it.
 
