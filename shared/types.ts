@@ -38,3 +38,22 @@ export interface SyllabusResult { course: Course; assessments: Assessment[]; sou
 export interface Semester { id: string; label: string; start: LocalDate; end: LocalDate }
 export interface CourseDocument { id: string; courseId: string; title: string; filename: string; size: number; uploadedAt: Timestamp }
 export interface WorkspaceContext { semester: Semester; documents: CourseDocument[]; eventNotes?:Record<string,string> }
+
+export interface WorkspacePreferences {
+  theme?: 'original'|'light'|'dark';
+  sounds?: boolean;
+  companion?: boolean;
+  spokenReplies?: boolean;
+  replyVoice?: string;
+  replySpeed?: number;
+  calendarView?: 'Day'|'Week'|'Month'|'Agenda';
+}
+export interface Removal {
+  kind:'course'|'semester'|'all';
+  id:string;
+  revision:number;
+}
+export interface WorkspaceContext {
+  preferences?: WorkspacePreferences;
+  deletionRequest?: Removal & {nonce:string};
+}

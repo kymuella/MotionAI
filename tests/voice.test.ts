@@ -372,7 +372,7 @@ test('MCP server exposes all tools over MCP protocol and updates shared state en
   try {
     await Promise.all([mcpServer.connect(serverTransport), client.connect(clientTransport)]);
     const { tools } = await client.listTools();
-    assert.equal(tools.length,26);
+    assert.equal(tools.length,28);
 
     const overview = await client.callTool({ name: 'planner_overview', arguments: {} });
     const overviewJson = JSON.parse(((overview.content as { text: string }[])[0]).text);

@@ -1,3 +1,4 @@
+import {courseIcons} from '../../../../shared/types';
 // Developer C. VoiceOS tool layer.
 // VoiceOS's agent does speech recognition, intent selection and argument filling (docs.voiceos.com/integrations).
 // These handlers only: resolve spoken names/dates against StudentContext, call the existing typed services,
@@ -486,20 +487,40 @@ function workspaceTools(services:ApplicationServices):ToolDefinition[]{
   return {saved,message:'Saved in MotionAI. The website will refresh automatically.'};
  }
  return [
+  defineTool({name:'update_workspace',title:'Update workspace preferences',readOnly:false,
+   description:'Change the Motion app theme (dark mode, light or original lavender), interface sounds, companion visibility, spoken replies, browser reply voice, reply speed or calendar view. Change only explicitly requested settings. Device voices must be available on the student device.',
+   inputSchema:{
+    theme:z.enum(['dark','light','original']).optional(),sounds:z.boolean().optional(),
+    companion:z.boolean().optional(),spokenReplies:z.boolean().optional(),
+    replyVoice:z.string().trim().min(1).max(150).optional(),
+    replySpeed:z.union([z.literal(.85),z.literal(.96),z.literal(1.1)]).optional(),
+    calendarView:z.enum(['Day','Week','Month','Agenda']).optional()
+   },
+   async handler(input){
+    if(!Object.keys(input).length)throw new ToolError('INVALID_INPUT','Choose a setting.');
+    return {preferences:await services.updateWorkspace(input),message:'Workspace preferences saved.'};
+   }}),
+  defineTool({name:'request_deletion',title:'Review deletion in Motion',readOnly:false,
+   description:'Open an in-app confirmation for deleting a course, the active semester or all personal planner data. Use only on explicit request. Pass the exact course ID for course deletion, otherwise the active semester ID. Never claim deletion before the person completes it in Motion.',
+   inputSchema:{kind:z.enum(['course','semester','all']),id:z.string().min(1).max(200)},
+   async handler(args){
+    const ctx=await services.getStudentContext({});
+    return {...await services.requestDeletion({...args,revision:ctx.revision}),message:'Review the deletion in Motion. Nothing has been deleted yet.'};
+   }}),
   defineTool({name:'reply_in_motion',title:'Chat naturally with Mr. Motion',readOnly:true,
    description:'Use for natural conversation with Mr. Motion or MotionAI, including greetings, encouragement, explanations, recommendations and conversational follow-ups. First read current get_workspace/get_schedule context when relevant. Compose your own helpful conversational reply, then call this tool to show that reply in the MotionAI website chat. It only displays your answer: no academic records are changed and no confirmation is needed. For requested planner changes call the appropriate editing tools first; never claim an edit succeeded without its successful result. Use a warm, concise conversational style, preserve context, ask one useful follow-up when needed, and do not ask for information the planner already contains. Use full month/day/year dates. Narrate only speechSummary by default; the full reply stays on screen. This is the supported way to bring your natural VoiceOS conversation into Mr. Motion.',
    inputSchema:{reply:z.string().trim().min(1).max(8000),speechSummary:z.string().trim().min(1).max(500)},
    async handler({reply,speechSummary}){const ctx=await services.getStudentContext({});return {message:readableDates(reply,ctx.profile.timezone),speechSummary:readableDates(speechSummary,ctx.profile.timezone),displayOnly:true,...glance(header('Mr. Motion'),keyValue([['Summary',readableDates(speechSummary,ctx.profile.timezone).slice(0,300)]]))};}}),
   defineTool({name:'get_workspace',title:'Read workspace and editable details',readOnly:true,inputSchema:{},
    description:'Read the live current date, current time and timezone, active MotionAI semester, profile, full course details and IDs, assessment IDs, goals, availability, commitments, document metadata and event notes, plus all semester workspaces. Use before changing data; preserve fields the student did not ask to change. Read get_schedule for study event IDs. Files contain no uploaded bytes here; never invent file contents. These are student-data tools, not tools for changing application code, credentials or provider permissions.',
-   async handler(){const ctx=await services.getStudentContext({});return {revision:ctx.revision,today:ctx.today,todayLabel:longDate(ctx.today),currentTime:ctx.currentTime,currentDateTimeLabel:ctx.currentTime?localDateTime(ctx.currentTime,ctx.profile.timezone):longDate(ctx.today),timezone:ctx.profile.timezone,semester:ctx.semester,semesters:await services.listSemesters({}),profile:ctx.profile,courses:ctx.courses,assessments:ctx.assessments,goals:ctx.goals,availability:ctx.availability,commitments:ctx.commitments,documents:ctx.documents.map(({id,courseId,title,filename,size})=>({id,courseId,title,filename,size})),eventNotes:ctx.eventNotes||{}};}}),
+   async handler(){const ctx=await services.getStudentContext({});return {preferences:ctx.preferences||{},revision:ctx.revision,today:ctx.today,todayLabel:longDate(ctx.today),currentTime:ctx.currentTime,currentDateTimeLabel:ctx.currentTime?localDateTime(ctx.currentTime,ctx.profile.timezone):longDate(ctx.today),timezone:ctx.profile.timezone,semester:ctx.semester,semesters:await services.listSemesters({}),profile:ctx.profile,courses:ctx.courses,assessments:ctx.assessments,goals:ctx.goals,availability:ctx.availability,commitments:ctx.commitments,documents:ctx.documents.map(({id,courseId,title,filename,size})=>({id,courseId,title,filename,size})),eventNotes:ctx.eventNotes||{}};}}),
   defineTool({name:'update_profile',title:'Update study preferences',readOnly:false,
    description:'Change the student name, preferred session duration (5–240 minutes), or study preference morning/afternoon/evening. Only change explicitly requested fields. Reuses the engine proposal; major study adjustments still need approve_schedule_change.',
    inputSchema:{name:z.string().min(1).max(100).optional(),preferredSessionMinutes:z.number().int().min(5).max(240).optional(),studyPreference:z.enum(['morning','afternoon','evening']).optional()},
    async handler(patch){if(!Object.values(patch).some(v=>v!==undefined))throw new ToolError('INVALID_INPUT','Specify a profile change.');const before=await services.getStudentContext({});return savedResult(before,await services.updateStudentProfile({patch}));}}),
   defineTool({name:'save_course',title:'Add or edit a course',readOnly:false,
-   description:'Add a course or edit its name, code, color, difficulty, confidence, target or current grade. For an existing course supply course (name/code/ID) from get_workspace; omitted fields are preserved. For a new course omit course and provide name and code; defaults: purple, difficulty/confidence 3, target 85%, current 0%, goal 240 min/week. Use record_grade for assessment marks, update_goal for weekly goals. Do not create duplicates when editing. Major reflow still needs approval.',
-   inputSchema:{course:courseArg.optional(),code:z.string().min(1).max(30).optional(),name:z.string().min(1).max(100).optional(),color:z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),difficulty:rating.optional(),confidence:rating.optional(),targetGrade:percent.optional(),currentGrade:percent.optional()},
+   description:'Add a course or edit its name, code, icon, color, difficulty, confidence, target or current grade. For an existing course supply course (name/code/ID) from get_workspace; omitted fields are preserved. For a new course omit course and provide name and code; defaults: purple, difficulty/confidence 3, target 85%, current 0%, goal 240 min/week. Use record_grade for assessment marks, update_goal for weekly goals. Do not create duplicates when editing. Major reflow still needs approval.',
+   inputSchema:{icon:z.enum(courseIcons).optional(),course:courseArg.optional(),code:z.string().min(1).max(30).optional(),name:z.string().min(1).max(100).optional(),color:z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),difficulty:rating.optional(),confidence:rating.optional(),targetGrade:percent.optional(),currentGrade:percent.optional()},
    async handler({course,...patch}){const before=await services.getStudentContext({}),existing=course?resolveCourse(before,course):undefined;const fields=Object.fromEntries(Object.entries(patch).filter(([,v])=>v!==undefined));if(!existing&&(!patch.code||!patch.name))throw new ToolError('INVALID_INPUT','A new course needs its name and code.');if(!existing&&before.courses.some(c=>c.code.toLowerCase()===patch.code!.toLowerCase()))throw new ToolError('INVALID_INPUT','That course code already exists. Edit the existing course instead.');const saved=await services.saveCourse({code:patch.code||existing!.code,name:patch.name||existing!.name,color:'#7a6cf0',difficulty:3,confidence:3,targetGrade:85,...existing,...fields});return savedResult(before,saved);}}),
   defineTool({name:'save_assessment',title:'Add or edit an assignment or assessment',readOnly:false,
    description:'Add an assignment/exam/deadline or edit an existing assessment title, due date or grade weight. Read get_workspace for existing IDs; supply id when editing, never recreate it. New assessments require course, title, dueDate and weightPercent. Omitted fields on existing records are preserved. Dates use planner today; exact times are edited with edit_calendar_event. Past/graded assessments cannot be changed here. Explain and confirm any deadline change with the student; never silently infer one. Major dependent study adjustments require approval.',

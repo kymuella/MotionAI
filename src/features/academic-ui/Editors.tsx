@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import {askRemoval} from './Account';
+import { useState,useEffect } from 'react';
 import type { StudentContext, Course, Assessment } from '../../../shared/types';
 import { services } from '../../api';
 export type EditorProps = {
@@ -194,6 +195,7 @@ export function Courses({
                   <Icon name="edit" size={15} />
                   Edit course
                 </button>
+                <button className="text-button red" disabled={editing||!!assessment} onClick={()=>askRemoval('course',s,current.id)}>Delete course</button>
               </div>
               <small>
                 {current.code} · Confidence {current.confidence}/5 · Difficulty {current.difficulty}/5
@@ -333,9 +335,12 @@ export function Courses({
     </>
   );
 }
-export function Profile({ s, save, dirty }: EditorProps) {
+export function Profile({ s, save, dirty,editing }: EditorProps & {editing:boolean}) {
   const [profile, setProfile] = useState(s.profile);
   const [availability, setAvailability] = useState(s.availability);
+  useEffect(()=>{
+    if(!editing){setProfile(s.profile);setAvailability(s.availability)}
+  },[editing,s.profile,s.availability]);
   function update(id: string, key: 'startTime' | 'endTime', value: string) {
     setAvailability((v) => v.map((a) => (a.id === id ? { ...a, [key]: value } : a)));
     dirty(true);

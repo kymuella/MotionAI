@@ -353,9 +353,15 @@ export function VoiceExperience({
       return 0.96;
     }
   });
+  useEffect(()=>{
+    const p=context.preferences;
+    if(p?.replySpeed)setSpeechRate(p.replySpeed);
+    if(p?.replyVoice)setVoiceURI(p.replyVoice);
+    if(p?.spokenReplies!==undefined)setSpokenReplies(p.spokenReplies);
+  },[context.preferences]);
   const selectedVoice =
-    voices.find((v) => v.name === (voiceURI === 'male' ? 'Google UK English Male' : 'Google US English')) ||
     voices.find((v) => v.name === voiceURI) ||
+    voices.find((v) => v.name === (voiceURI === 'male' ? 'Google UK English Male' : 'Google US English')) ||
     voices[0];
   const narrator = useMemo(
     () =>
@@ -1191,7 +1197,7 @@ export function VoiceExperience({
                   disabled={!narrator || !selectedVoice}
                   aria-pressed={spokenReplies}
                   onClick={() => {
-                    setSpokenReplies(!spokenReplies);
+                    const patch={spokenReplies:!spokenReplies}; run(()=>_services.updateWorkspace(patch));
                     if (spokenReplies) narrator?.stop();
                     else {
                       setSpeechError('');
@@ -1243,7 +1249,7 @@ export function VoiceExperience({
                   value={selectedVoice?.name || ''}
                   onChange={(e) => {
                     narrator?.stop();
-                    setVoiceURI(e.target.value);
+                    const patch={replyVoice:e.target.value}; run(()=>_services.updateWorkspace(patch));
                   }}
                 >
                   {!voices.length && <option value="">Unavailable</option>}
@@ -1258,7 +1264,7 @@ export function VoiceExperience({
                   value={speechRate}
                   onChange={(e) => {
                     narrator?.stop();
-                    setSpeechRate(Number(e.target.value));
+                    const patch={replySpeed:Number(e.target.value)}; run(()=>_services.updateWorkspace(patch));
                   }}
                 >
                   <option value={0.85}>Relaxed</option>

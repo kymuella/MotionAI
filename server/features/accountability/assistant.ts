@@ -1,3 +1,4 @@
+import {onErase} from '../../core/privacy';
 // Developer C. Server-side context-aware academic coach & conversational command processor.
 // Reuses the exact 11 VoiceOS MCP tool handlers (createTools) plus submitCheckIn over shared ApplicationServices.
 // Uses LLM tool calling with conversation history when OPENAI_API_KEY or GEMINI_API_KEY is set server-side,
@@ -126,6 +127,7 @@ interface SessionState {
   lastNoteEvent?: {kind:'study'|'commitment'|'assessment';id:string};
 }
 const sessions = new Map<string, SessionState>();
+onErase(()=>{sessions.clear()});
 
 function getSession(sessionId: string | undefined, semesterId: string,date:string): SessionState {
   const key = sessionId || 'default';
@@ -1394,6 +1396,14 @@ async function executeVoiceCommand(services: ApplicationServices, input: VoiceCo
   }
 
   recordTurn(session, 'user', input.text);
+
+  // Also support common preference commands without an external language model.
+  const appearance=input.text.trim().match(/^(?:please\s+)?(?:(?:turn on|use|switch to|change to|enable|set(?: the)? theme to)\s+)?(light|dark|original|lavender)(?:\s+(?:mode|theme))?[.!]?$/i);
+  if(appearance){
+    const choice=appearance[1].toLowerCase(),theme=choice==='lavender'?'original':choice;
+    const summary='Switch Motion to the '+theme+' theme?';
+    return {status:'needs_confirmation',mode:'local',reply:summary,tool:'update_workspace',mutated:false,pendingAction:{tool:'update_workspace',title:'Change theme',summary,args:{theme}}};
+  }
 
   // Exact study placements reuse the calendar service and its approval path.
   // Other commitment and conversational updates keep their existing handlers below.

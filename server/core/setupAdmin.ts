@@ -1,0 +1,11 @@
+import {randomBytes} from 'node:crypto';
+import {writeFile} from 'node:fs/promises';
+import {passwordKey} from './auth';
+if(process.stdin.isTTY) throw Error('Pipe a password from a hidden prompt on standard input.');
+let password='';
+for await(const part of process.stdin)password+=part;
+password=password.replace(/\r?\n$/,'');
+if(password.length<12||password.length>256)throw Error('Choose 12 to 256 characters.');
+const salt=randomBytes(16).toString('hex');
+const value=salt+':'+(await passwordKey(password,salt)).toString('hex');
+await writeFile('.env.admin',value,{mode:0o600,flag:'wx'});

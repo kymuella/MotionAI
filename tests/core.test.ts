@@ -223,12 +223,12 @@ test('check-in persists, approval protects history, and stale proposals cannot a
     assert.deepEqual(store.read(),snapshot,'failed compound check-in rolls back');
   } finally { await rm(directory,{recursive:true,force:true}); }
 });
-test('all fourteen contracts are wired and callable; inputs reject invalid values', async () => {
+test('all planner contracts are wired and callable; inputs reject invalid values', async () => {
   const directory=await mkdtemp(join(tmpdir(),'motion-contract-'));
   try {
     const services=createServices(await openStore(join(directory,'db.json')));
-    assert.equal(Object.keys(services).length,25);
-    assert.equal(Object.keys(schemas).length,25);
+    assert.equal(Object.keys(services).length,27);
+    assert.equal(Object.keys(schemas).length,27);
     const context=await services.getStudentContext({});
     assert.equal(context.courses.length,4);
     assert.equal((await services.getSchedule({start:context.today,end:context.today})).sessions.length,4);
@@ -475,4 +475,75 @@ test('openStore non-destructively backfills demo midterm times on existing DB wi
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test('privacy actions check revision, remove linked files and leave a clean planner across restarts',async()=>{
+ const {readdir}=await import('node:fs/promises');
+ const dir=await mkdtemp(join(tmpdir(),'motion-erase-'));
+ try{
+  const path=join(dir,'db.json'),store=await openStore(path),api=createServices(store);
+  const initial=store.read();
+  await api.updateWorkspace({theme:'dark',companion:true});
+  assert.equal(store.read().revision,initial.revision);
+  await api.saveDocument({courseId:'calculus',title:'Test',filename:'test.txt',base64:'aGk='});
+  const before=store.read(),input={kind:'course' as const,id:'calculus',revision:before.revision};
+  await assert.rejects(store.erase({...input,revision:initial.revision}),/planner changed/);
+  await api.requestDeletion(input);
+  assert.equal(store.read().courses.length,4);
+  assert.equal(store.read().deletionRequest?.id,'calculus');
+  await store.erase(input);
+  const after=store.read();
+  assert.equal(after.courses.length,3);
+  assert.equal(after.deletionRequest,undefined);
+  assert.ok([...after.goals,...after.assessments,...after.sessions,...after.documents].every(x=>x.courseId!=='calculus'));
+  assert.ok(after.logs.every(l=>after.sessions.some(s=>s.id===l.sessionId)));
+  assert.deepEqual(await readdir(store.uploadDirectory),[]);
+  const winter=await store.create({label:'Winter',start:'2027-01-01',end:'2027-04-30'});
+  await store.erase({kind:'semester',id:initial.semester.id,revision:store.read().revision});
+  assert.equal(store.read().semester.id,winter.id);
+  assert.equal(store.read().preferences?.theme,'dark');
+  await store.create({label:'Fall',start:'2027-09-01',end:'2027-12-31'});
+  await store.erase({kind:'all',id:winter.id,revision:store.read().revision});
+  const reopened=await openStore(path);
+  assert.equal(reopened.list().length,1);
+  assert.notEqual(reopened.read().profile.id,initial.profile.id);
+  assert.equal(reopened.read().preferences,undefined);
+  assert.equal(reopened.read().courses.length,0);
+ }finally{await rm(dir,{recursive:true,force:true})}
+});
+
+test('private planner requires a session, revokes cookies on logout and keeps erasure browser-only',async()=>{
+ const {mountAuth,passwordKey}=await import('../server/core/auth');
+ const {default:express}=await import('express');
+ const salt='b'.repeat(32),password='test-only-sample',original=process.env.MOTION_ADMIN_HASH;
+ const token=process.env.MOTION_MCP_TOKEN;
+ const app=express();
+ app.use(express.json());
+ process.env.MOTION_ADMIN_HASH=salt+':'+(await passwordKey(password,salt)).toString('hex');
+ process.env.MOTION_MCP_TOKEN='test-only-token';
+ mountAuth(app);
+ app.use('/api',(_,res)=>res.sendStatus(204));
+ const server=app.listen(0,'127.0.0.1');
+ try{
+  await new Promise(resolve=>server.once('listening',resolve));
+  const addr=server.address() as import('node:net').AddressInfo;
+  const post=(path:string,body={},headers:Record<string,string>={})=>fetch('http://127.0.0.1:'+addr.port+'/api/'+path,{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(body)});
+  assert.equal((await post('documents/sample')).status,401);
+  assert.equal((await post('login',{username:'admin',password:'wrong'})).status,401);
+  const login=await post('login',{username:'admin',password});
+  assert.equal(login.status,204);
+  const raw=login.headers.get('set-cookie')!;
+  assert.match(raw,/HttpOnly/);
+  const browser={cookie:raw.split(';')[0]};
+  const machine={authorization:'Bearer test-only-token'};
+  assert.equal((await post('services/getStudentContext',{},machine)).status,204);
+  assert.equal((await post('erase',{},machine)).status,401);
+  assert.equal((await post('erase',{},browser)).status,204);
+  await post('logout',{},browser);
+  assert.equal((await post('services/getStudentContext',{},browser)).status,401);
+ }finally{
+  server.close();
+  if(original===undefined)delete process.env.MOTION_ADMIN_HASH;else process.env.MOTION_ADMIN_HASH=original;
+  if(token===undefined)delete process.env.MOTION_MCP_TOKEN;else process.env.MOTION_MCP_TOKEN=token;
+ }
 });

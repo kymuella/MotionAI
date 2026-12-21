@@ -1,3 +1,4 @@
+import {mountAuth} from './core/auth';
 import express from 'express';
 import { resolve } from 'node:path';
 import { ZodError } from 'zod';
@@ -17,11 +18,24 @@ import {decodeBootstrap} from './core/bootstrap';
 const store = await openStore(undefined,{dateMode:process.env.NODE_ENV==='test'&&process.env.MOTION_TEST_CLOCK==='stored'?'stored':'live',...(process.env.MOTION_BOOTSTRAP_SNAPSHOT?{bootstrap:decodeBootstrap(process.env.MOTION_BOOTSTRAP_SNAPSHOT)}:{})});
 
 const app = express();
+if(process.env.RENDER==='true')app.set('trust proxy',1);
+app.get('/api/health', (_req, res) => res.json({ ok: true, mode: 'engine', voice: 'mcp' }));
 app.use(express.json({ limit: '15mb' }));
+mountAuth(app);
 app.use('/api/calendar',calendarConnections(store));
 mountMcpEndpoint(app);
 app.use('/api/voice/syllabus', syllabusBridge(store));
-app.get('/api/health', (_req, res) => res.json({ ok: true, mode: 'engine', voice: 'mcp' }));
+app.post('/api/erase',async(req,res,next)=>{
+  try {
+    const input=schemas.requestDeletion.parse({kind:req.body.kind,id:req.body.id,revision:req.body.revision}) as import('../shared/types').Removal;
+    const scoped=store.scope(req.get('X-Semester-Id'));
+    const s=scoped.read();
+    const label=input.kind==='all'?'DELETE':input.kind==='semester'?s.semester.label:s.courses.find(c=>c.id===input.id)?.code;
+    if(!label||req.body.confirmation!==label)throw new ServiceError('INVALID_INPUT','Type the exact confirmation to continue.');
+    await scoped.erase(input);
+    res.json({removed:true});
+  } catch(e){next(e)}
+});
 app.post('/api/services/:name', async (req, res, next) => {
   try {
     const name = req.params.name as ServiceName;

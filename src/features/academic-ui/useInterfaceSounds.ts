@@ -39,5 +39,5 @@ export function useInterfaceSounds(){
   document.addEventListener('click',click,true);window.addEventListener('keydown',down);window.addEventListener('keyup',up);window.addEventListener('blur',blur);window.addEventListener('motion:saved',saved);
   return()=>{document.removeEventListener('click',click,true);window.removeEventListener('keydown',down);window.removeEventListener('keyup',up);window.removeEventListener('blur',blur);window.removeEventListener('motion:saved',saved);};
  },[enabled]);
- return {enabled,toggle:()=>setEnabled(value=>!value)};
+ return {enabled,setEnabled,toggle:()=>setEnabled(value=>!value)};
 }

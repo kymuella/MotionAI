@@ -1,3 +1,4 @@
+import {onErase} from '../../../core/privacy';
 import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
@@ -11,6 +12,7 @@ import type { SyllabusImport, SyllabusResult } from '../../../../shared/types';
 export function syllabusBridge(store: Store) {
   const router = Router();
   const drafts = new Map<string, { semesterId: string; filename: string; text: string; expires: number; result?: SyllabusResult }>();
+ onErase(()=>{drafts.clear()});
   const identity = z.object({ semesterId: z.string().min(1), draftId: z.string().uuid() });
   function prune() { for (const [id, draft] of drafts) if (draft.expires < Date.now()) drafts.delete(id); }
   function context(semesterId: string) { return store.scope(semesterId).read(); }
