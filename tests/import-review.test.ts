@@ -299,6 +299,7 @@ test('Word preview and confirmation validate the compressed document and preserv
     result.draft?.assessments.map((a) => a.weightPercent),
     [20, 30, 50],
   );
+  assert.equal(result.draft?.guide?.pending.length, 3);
   const { id, code, name: courseName, color } = result.course;
   assert.equal(code, 'ART 3AB1');
   await api.importSyllabus({
@@ -314,4 +315,42 @@ test('Word preview and confirmation validate the compressed document and preserv
     api.importSyllabus({ ...upload, mode: 'local', pdfBase64: file.subarray(0, 72).toString('base64') }),
     /Word file/,
   );
+});
+
+test('the syllabus guide survives a restart without turning undated marks into calendar entries', async (t) => {
+  const { api, reopen } = await setup(t);
+  const pdfBase64 = positionedPdf([
+    { text: 'CHEM 1A03 - Introductory Chemistry' },
+    { text: 'Fall 2026' },
+    { text: 'Instructor: Dr. Sam Lee' },
+    { text: 'Email: sam@example.org' },
+    { text: 'Midterm due October 20, 2026 40%' },
+    { text: 'Final Exam TBA 60%' },
+  ]);
+  const draft = (await api.importSyllabus({ ...input, pdfBase64 })).draft!;
+  assert.equal(draft.guide?.pending.length, 1);
+  assert.match(JSON.stringify(draft.guide?.sections), /sam@example.org/);
+  draft.guide.pending[0].title = 'Tampered preview';
+  await api.importSyllabus({ ...reviewed, pdfBase64, review: { ...reviewed.review, assessments: [] } });
+  const doc = (await reopen()).read().documents[0];
+  assert.match(doc.guide!.pending[0].title, /Final Exam/i);
+  assert.equal(doc.guide!.pending[0].weightPercent, 60);
+  const replacement = await api.saveDocument({
+    courseId: doc.courseId,
+    id: doc.id,
+    title: 'Replacement',
+    filename: 'new.pdf',
+    base64: input.pdfBase64,
+  });
+  assert.equal(replacement.guide, undefined);
+});
+
+test('explicit dates respect weekday conflicts and ambiguous numeric dates stay unresolved', async (t) => {
+  const { syllabusDates } = await import('../server/features/academic/syllabusDates');
+  const { store } = await setup(t);
+  const read = (line: string) => syllabusDates(line, 'Fall 2026', store.read());
+  assert.deepEqual(read('Friday, October 9').dates, ['2026-10-09']);
+  assert.deepEqual(read('Thursday, October 9').dates, []);
+  assert.deepEqual(read('10/11').dates, []);
+  assert.deepEqual(read('September 17-19').dates, ['2026-09-17', '2026-09-19']);
 });
