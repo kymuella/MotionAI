@@ -26,7 +26,7 @@ test('real stdio and Streamable HTTP MCP transports mutate the real engine throu
   assert.equal((await fetch(`${base}/mcp`)).status,401);
   assert.equal((await fetch(`${base}/mcp`,{headers:{Authorization:'Bearer wrong-token'}})).status,401);
   await hosted.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`),{requestInit:{headers:hostedAuthorization}}));
-  assert.equal((await hosted.listTools()).tools.length,26);
+  assert.equal((await hosted.listTools()).tools.length,28);
   assert.equal((await fetch(`${base}/mcp`,{headers:{...hostedAuthorization,'mcp-session-id':'expired'}})).status,404);
   const call=async(name:string,args:Record<string,unknown>={},target=client)=>{
    const changesAcademic=['record_grade','update_confidence','set_availability'].includes(name)||(name==='evening_check_in'&&!!args.reports);
@@ -36,7 +36,7 @@ test('real stdio and Streamable HTTP MCP transports mutate the real engine throu
    if(changesAcademic){const ctx=await context();assert.equal(ctx.proposals.length,count+1,`${name}: one proposal over real MCP/HTTP`);assert.equal(data.schedule.proposalId,ctx.proposals.at(-1).id);}
    return data;
   };
-  assert.equal((await client.listTools()).tools.length,26);
+  assert.equal((await client.listTools()).tools.length,28);
   const briefing=await call('get_daily_briefing');assert.match(briefing.briefing.text,/Alex/);
   const chatBefore=await context();const chat=await call('reply_in_motion',{reply:'Let’s take one thing at a time. Your next study day is 2026-10-20. Which subject feels hardest?',speechSummary:'We can start with one manageable task.'},hosted);assert.match(chat.message,/October 20, 2026/);assert.equal(chat.clock.dateLabel,'October 19, 2026');assert.deepEqual(await context(),chatBefore,'a natural conversational reply never changes student records');
   const chatActivity=await(await fetch(activityURL+'&after=empty')).json();assert.ok(chatActivity.events.some((e:{response:{tool:string;reply:string}})=>e.response.tool==='reply_in_motion'&&e.response.reply.includes('Which subject feels hardest')),'the agent-authored conversational reply appears in the website feed');
@@ -84,8 +84,12 @@ test('real stdio and Streamable HTTP MCP transports mutate the real engine throu
   await call('save_event_notes',{kind:'commitment',id:'work',notes:'Bring laptop'},hosted);assert.equal((await context()).eventNotes['commitment:work'],'Bring laptop');
   await call('save_course',{course:'physics',difficulty:4},hosted);assert.equal((await context()).courses.find((c:{id:string})=>c.id==='physics').difficulty,4);
   await call('save_assessment',{course:'physics',title:'Voice-created lab',dueDate:'2026-10-28',weightPercent:10},hosted);assert.ok((await context()).assessments.some((a:{title:string})=>a.title==='Voice-created lab'));
-  http=spawn(process.execPath,['--import','tsx','server/features/accountability/voiceos/httpServer.ts'],{cwd:resolve('.'),env:{...process.env,MCP_PORT:'3012',MOTION_API_URL:base,MOTION_MCP_TOKEN:''},stdio:'pipe'});
+  await call('update_workspace',{theme:'dark',calendarView:'Agenda',sounds:false},hosted);
+  assert.equal((await context()).preferences.theme,'dark');
+  await call('save_course',{course:'physics',icon:'bolt'},hosted);
+  assert.equal((await context()).courses.find((c:{id:string})=>c.id==='physics').icon,'bolt');
+  http=spawn(process.execPath,['--import','tsx','server/features/accountability/voiceos/httpServer.ts'],{cwd:resolve('.'),env:{...process.env,NODE_ENV:'test',MCP_PORT:'3012',MOTION_API_URL:base,MOTION_MCP_TOKEN:''},stdio:'pipe'});
   let ready=false;for(let i=0;i<40;i++){try{await fetch('http://127.0.0.1:3012/mcp');ready=true;break;}catch{}await new Promise(r=>setTimeout(r,100));}assert.ok(ready);
-  const remote=new Client({name:'motion-url-test',version:'1'});clients.push(remote);await remote.connect(new StreamableHTTPClientTransport(new URL('http://127.0.0.1:3012/mcp')));assert.equal((await remote.listTools()).tools.length,26);const read=await remote.callTool({name:'planner_overview',arguments:{}});assert.equal(read.isError,undefined);
+  const remote=new Client({name:'motion-url-test',version:'1'});clients.push(remote);await remote.connect(new StreamableHTTPClientTransport(new URL('http://127.0.0.1:3012/mcp')));assert.equal((await remote.listTools()).tools.length,28);const read=await remote.callTool({name:'planner_overview',arguments:{}});assert.equal(read.isError,undefined);
  }finally{for(const c of clients)await c.close().catch(()=>{});api.kill();http?.kill();await new Promise(r=>setTimeout(r,400));await rm(dir,{recursive:true,force:true});}
 });
