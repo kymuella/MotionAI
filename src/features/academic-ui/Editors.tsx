@@ -534,7 +534,7 @@ export function Documents({ s, save, dirty, go }: EditorProps & Pick<Screen,'go'
         <span className="eyebrow">COURSE LIBRARY</span>
         <h2>Upload a document</h2>
         <p>
-          This library stores files only. To read deadlines and weights from a PDF,{' '}
+          This library stores files only. To read deadlines and weights from a PDF or DOCX,{' '}
           <button className="text-button" type="button" onClick={()=>go('Import')}>import a syllabus</button> instead.
         </p>
         {!s.courses.length ? (

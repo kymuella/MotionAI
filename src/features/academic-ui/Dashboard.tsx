@@ -508,7 +508,7 @@ export function Today(props: Screen & { sessionControls: ReactNode }) {
                 {
                   label: 'Add courses and assessments',
                   detail: empty
-                    ? 'Enter a course or import a PDF syllabus.'
+                    ? 'Enter a course or import a PDF or DOCX syllabus.'
                     : count(s.courses.length, 'course') + ' added',
                   done: !empty,
                   act: () => go('Courses', empty ? 'new' : undefined),
