@@ -32,11 +32,11 @@ export type SyllabusImport = { filename: string; pdfBase64: string } & (
   { mode?: 'local'|'ai' } | { mode: 'confirm'; review: SyllabusReview }
 );
 export interface SourceEvidence { page: number; text: string; box?: {x:number;y:number;width:number;height:number}; heading?:string; method: 'row'|'table'|'paragraph'|'manual'; locator?:string }
-export interface SyllabusDraft { courseName: string | null; courseCode: string | null; assessments: { title: string; dueDate: LocalDate | null; weightPercent: number | null; evidence?: SourceEvidence[] }[]; warnings: string[] }
+export interface SyllabusDraft { guide?: SyllabusGuide; courseName: string | null; courseCode: string | null; assessments: { title: string; dueDate: LocalDate | null; weightPercent: number | null; evidence?: SourceEvidence[] }[]; warnings: string[] }
 // Preview drafts retain incomplete rows. Confirmations return only the records added to the course.
 export interface SyllabusResult { course: Course; assessments: Assessment[]; source: 'mock' | 'ai' | 'local' | 'confirmed'; warnings: string[]; draft?: SyllabusDraft }
 export interface Semester { id: string; label: string; start: LocalDate; end: LocalDate }
-export interface CourseDocument { id: string; courseId: string; title: string; filename: string; size: number; uploadedAt: Timestamp }
+export interface CourseDocument { guide?: SyllabusGuide; id: string; courseId: string; title: string; filename: string; size: number; uploadedAt: Timestamp }
 export interface WorkspaceContext { semester: Semester; documents: CourseDocument[]; eventNotes?:Record<string,string> }
 
 export interface WorkspacePreferences {
@@ -56,4 +56,10 @@ export interface Removal {
 export interface WorkspaceContext {
   preferences?: WorkspacePreferences;
   deletionRequest?: Removal & {nonce:string};
+}
+
+// Reference material from the source, separate from confirmed planner records.
+export interface SyllabusGuide {
+  sections: { title: string; lines: string[] }[];
+  pending: { title: string; weightPercent: number | null; source?: string }[];
 }
