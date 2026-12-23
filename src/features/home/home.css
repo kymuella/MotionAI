@@ -12,6 +12,7 @@ body { margin: 0; }
   --site-muted: #605d72;
   --site-line: #e8e4ec;
   --site-violet: #5940c8;
+  --site-blue: #28486d;
   --site-lavender: #f0ecff;
   --site-serif: Georgia, 'Times New Roman', serif;
   background: var(--site-paper);
@@ -71,8 +72,8 @@ body { margin: 0; }
   font-weight: 700;
   white-space: nowrap;
 }
-.motion-site .site-button-login { background: #4e52e5; color: #fff; }
-.motion-site .site-button-login:hover { background: #3e43c7; }
+.motion-site .site-button-login { background: var(--site-blue); color: #fff; }
+.motion-site .site-button-login:hover { background: #1e395b; }
 .motion-site .site-button-primary { min-height: 54px; padding-inline: 21px; background: var(--site-violet); color: #fff; }
 .motion-site .site-button-primary:hover { background: #472da9; }
 
@@ -104,31 +105,6 @@ body { margin: 0; }
 .hero-description { max-width: 33ch; color: var(--site-muted); font-size: clamp(1.05rem, 1.6vw, 1.24rem); }
 .hero-copy .site-button { margin-top: 31px; }
 
-.week-preview {
-  min-width: 0;
-  border: 1px solid #ded6ed;
-  border-radius: 22px;
-  background: #fff;
-  box-shadow: 0 28px 62px #35237421, 0 5px 15px #3523740b;
-  overflow: hidden;
-}
-.week-heading { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 19px 22px; }
-.week-heading strong { display: block; font-size: clamp(1.03rem, 2vw, 1.32rem); line-height: 1.3; }
-.sample-label { color: var(--site-muted); font-size: .75rem; }
-.week-view { padding: 6px 10px; border: 1px solid var(--site-line); border-radius: 7px; color: var(--site-muted); font-size: .75rem; }
-.week-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-block: 1px solid var(--site-line); }
-.week-day + .week-day { border-left: 1px solid var(--site-line); }
-.day-label { padding: 8px 11px; background: #faf9fd; color: var(--site-muted); font-size: .84rem; }
-.day-label strong { margin-left: 3px; color: var(--site-ink); }
-.day-events {
-  display: grid;
-  gap: 7px;
-  grid-template-rows: 60px 65px 58px;
-  padding: 9px 7px;
-  list-style: none;
-  border-top: 1px solid var(--site-line);
-  background: repeating-linear-gradient(180deg, transparent 0 43px, #f1eef5 43px 44px);
-}
 .calendar-event, .mini-event {
   min-width: 0;
   padding: 7px 9px;
@@ -139,18 +115,10 @@ body { margin: 0; }
   font-size: clamp(.71rem, 1.1vw, .86rem);
   line-height: 1.24;
 }
-.calendar-event strong { display: block; }
-.calendar-event time { display: block; margin-top: 3px; font-size: .86em; }
-.event-class { --event-bg: #e9f2fc; --event-ink: #28486d; --event-line: #769bcb; }
+.event-class { --event-bg: #e9f2fc; --event-ink: var(--site-blue); --event-line: #769bcb; }
 .event-work { --event-bg: #f8ead7; --event-ink: #674623; --event-line: #b98045; }
 .event-study { --event-bg: #eee7fe; --event-ink: #482a90; --event-line: #8465da; }
 .event-exam { --event-bg: #fae7ec; --event-ink: #762d4a; --event-line: #ba6f89; }
-.slot-morning { grid-row: 1; }
-.slot-afternoon { grid-row: 2; }
-.slot-late { grid-row: 3; }
-.week-preview figcaption { display: flex; align-items: center; gap: 8px; padding: 13px 17px; color: var(--site-muted); font-size: .8rem; }
-.preview-dot { width: 8px; height: 8px; flex: none; background: #8465da; border-radius: 50%; }
-
 .site-section { padding-block: clamp(62px, 8vw, 105px); }
 .section-heading { max-width: 640px; }
 .motion-site h2 { font: 400 clamp(2.1rem, 3.9vw, 3.6rem)/1.07 var(--site-serif); letter-spacing: -.056em; }
@@ -219,7 +187,6 @@ body { margin: 0; }
   .hero-copy { max-width: 570px; }
   .motion-site h1 { font-size: clamp(3.05rem, 10.7vw, 4.5rem); }
   .hero-copy .site-button { margin-top: 23px; }
-  .week-preview { max-width: 575px; }
   .motion-site .workflow { grid-template-columns: minmax(0, 1fr); gap: 27px; }
   .workflow-example { min-height: 145px; }
   .footer-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -231,8 +198,6 @@ body { margin: 0; }
   .site-nav-actions { gap: 4px; }
   .site-button-login { padding-inline: 10px; }
   .site-nav .site-brand img { width: 100px; }
-  .week-heading { padding-inline: 13px; }
-  .calendar-event { padding-inline: 5px; }
 }
 
 @media (prefers-reduced-motion: no-preference) {

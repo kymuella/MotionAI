@@ -199,6 +199,6 @@ Each file uses the existing importSyllabus call. A local preview may return draf
 
 ## Public and authenticated browser routes
 
-The public homepage at `/` shows a fictional week and does not fetch student context. `/login` reuses the account form and `/app` opens the existing planner behind the session check. Login and planner paths support direct visits and refreshes. Unauthorized planner visits and expired sessions return to `/login`; sign-out returns to `/`.
+The public homepage at `/` has a fictional, interactive week and does not fetch student context. Changes to the sample week are confined to the current page. The public `/founders` route is available through the footer and supports direct visits. `/login` reuses the account form and `/app` opens the existing planner behind the session check. Login and planner paths support direct visits and refreshes. Unauthorized planner visits and expired sessions return to `/login`; sign-out returns to `/`.
 
 The Google and Outlook provider callback URLs remain `/api/calendar/callback/:provider`. The callbacks send the browser to `/app?calendar=connected` or `/app?calendar=permission_failed`. Legacy links using the same status on `/` route to the planner. The status survives sign-in when needed.

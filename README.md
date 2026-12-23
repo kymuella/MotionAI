@@ -16,7 +16,7 @@ The course, included deadlines, study goal for a new course and original PDF are
 
 ## Public homepage and private planner
 
-The homepage at `/` includes a fictional sample week and a walkthrough anyone can view. **Log in** opens `/login`. Signed-in users continue to the existing planner at `/app`. You can bookmark `/app` directly. Signing out returns to the homepage.
+The public homepage at `/` includes a fictional week where visitors can adjust a study session, mark it missed, and accept a suggested time. The **Founders** link in the footer opens `/founders` and lists each founder’s LinkedIn profile. **Log in** opens `/login`. Signed-in users continue to the existing planner at `/app`. You can bookmark `/app` directly. Signing out returns to the homepage.
 
 One account named `admin` owns this planner. The greeting uses the first name from Settings. This version has no public registration. Serve production over HTTPS. Without a valid `MOTION_ADMIN_HASH`, production stays locked.
 

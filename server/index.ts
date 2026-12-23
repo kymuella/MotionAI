@@ -80,6 +80,7 @@ app.get([siteRoutes.login, siteRoutes.planner], (_req, res) => {
   res.setHeader('X-Robots-Tag', 'noindex');
   res.sendFile(resolve(frontend, 'index.html'));
 });
+app.get(siteRoutes.founders, (_req, res) => res.sendFile(resolve(frontend, 'index.html')));
 app.use(express.static(frontend));
 app.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
   const code = error instanceof ServiceError || error instanceof ToolError ? error.code : error instanceof ZodError ? 'INVALID_INPUT' : 'INTERNAL_ERROR';

@@ -1,4 +1,4 @@
-export const siteRoutes = { home: '/', login: '/login', planner: '/app' } as const;
+export const siteRoutes = { home: '/', founders: '/founders', login: '/login', planner: '/app' } as const;
 
 export function calendarReturn(value: unknown): 'connected' | 'permission_failed' | undefined {
   return value === 'connected' || value === 'permission_failed' ? value : undefined;
