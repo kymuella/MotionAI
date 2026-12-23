@@ -8,11 +8,12 @@ type Founder = {
   name: string;
   linkedIn: string;
   photo: string;
+  crop?: 'tight';
 };
 
 const founders: Founder[] = [
   { name: 'Anthony Weinhofer', photo: anthony, linkedIn: 'https://www.linkedin.com/in/anthonyweinhofer/' },
-  { name: 'Kyle Muella', photo: kyle, linkedIn: 'https://www.linkedin.com/in/kyle-muella/' },
+  { name: 'Kyle Muella', photo: kyle, crop: 'tight', linkedIn: 'https://www.linkedin.com/in/kyle-muella/' },
   { name: 'Jasmine Montrichard', photo: jasmine, linkedIn: 'https://www.linkedin.com/in/jasminemontrichard/' },
 ];
 
@@ -27,7 +28,9 @@ export function Founders() {
         <ul className="founders-grid">
           {founders.map(founder => <li className="founder-card" key={founder.name}>
             <div className="founder-portrait">
-              <img src={founder.photo} alt="" width="400" height="400" />
+              <div className={founder.crop ? 'founder-photo founder-photo-tight' : 'founder-photo'}>
+                <img src={founder.photo} alt="" width="400" height="400" />
+              </div>
             </div>
             <div className="founder-details">
               <h2>{founder.name}</h2>
