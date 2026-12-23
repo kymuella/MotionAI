@@ -24,20 +24,21 @@
   --portrait-base: #e9e1fb;
   --portrait-glow: #faf7ff;
   display: grid;
-  position: relative;
   place-items: center;
-  overflow: hidden;
-  aspect-ratio: 10 / 7;
+  padding: clamp(18px, 3vw, 32px) 0;
   background: radial-gradient(ellipse at 28% 12%, var(--portrait-glow), transparent 68%), var(--portrait-base);
 }
 .founder-card:nth-child(2) .founder-portrait { --portrait-base: #d8e8f9; --portrait-glow: #f6fbff; }
 .founder-card:nth-child(3) .founder-portrait { --portrait-base: #e6e4fa; --portrait-glow: #f8f7ff; }
-.founder-portrait span {
-  color: #29385c;
-  font: italic 400 clamp(2.8rem, 6vw, 5.25rem)/1 var(--site-serif);
-  letter-spacing: -.06em;
+.founder-portrait img {
+  display: block;
+  width: min(57%, 205px);
+  height: auto;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 50%;
+  outline: 4px solid #ffffffb3;
 }
-.founder-portrait img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .founder-details { padding: 20px 22px 24px; }
 .founder-details h2 { margin-bottom: 9px; font-size: clamp(1.55rem, 2.8vw, 2.18rem); }
 .founder-details a {
@@ -53,5 +54,5 @@
 
 @media (max-width: 650px) {
   .motion-site .founders-grid { grid-template-columns: minmax(0, 1fr); }
-  .founder-portrait { aspect-ratio: 16 / 8; }
+  .founder-portrait img { width: min(49%, 172px); }
 }

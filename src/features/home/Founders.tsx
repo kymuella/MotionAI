@@ -1,17 +1,19 @@
 import { PublicLayout } from './PublicLayout';
+import anthony from './portraits/anthony-weinhofer.png';
+import kyle from './portraits/kyle-muella.jpg';
+import jasmine from './portraits/jasmine-montrichard.png';
 import './founders.css';
 
 type Founder = {
   name: string;
-  initials: string;
   linkedIn: string;
-  photo?: string;
+  photo: string;
 };
 
 const founders: Founder[] = [
-  { name: 'Anthony Weinhofer', initials: 'AW', linkedIn: 'https://www.linkedin.com/in/anthonyweinhofer/' },
-  { name: 'Kyle Muella', initials: 'KM', linkedIn: 'https://www.linkedin.com/in/kyle-muella/' },
-  { name: 'Jasmine Montrichard', initials: 'JM', linkedIn: 'https://www.linkedin.com/in/jasminemontrichard/' },
+  { name: 'Anthony Weinhofer', photo: anthony, linkedIn: 'https://www.linkedin.com/in/anthonyweinhofer/' },
+  { name: 'Kyle Muella', photo: kyle, linkedIn: 'https://www.linkedin.com/in/kyle-muella/' },
+  { name: 'Jasmine Montrichard', photo: jasmine, linkedIn: 'https://www.linkedin.com/in/jasminemontrichard/' },
 ];
 
 export function Founders() {
@@ -25,7 +27,7 @@ export function Founders() {
         <ul className="founders-grid">
           {founders.map(founder => <li className="founder-card" key={founder.name}>
             <div className="founder-portrait">
-              {founder.photo ? <img src={founder.photo} alt="" width="320" height="224" /> : <span aria-hidden="true">{founder.initials}</span>}
+              <img src={founder.photo} alt="" width="400" height="400" />
             </div>
             <div className="founder-details">
               <h2>{founder.name}</h2>
