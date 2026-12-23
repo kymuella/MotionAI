@@ -103,7 +103,7 @@ export function Home() {
               {sections.map(section => <a key={section.href} href={section.href} onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); }}>{section.label}</a>)}
             </nav>
           </details>
-          <a className="site-button site-button-quiet" href={siteRoutes.login}>Log in <span aria-hidden="true">↗</span></a>
+          <a className="site-button site-button-login" href={siteRoutes.login}>Log in <span aria-hidden="true">↗</span></a>
         </div>
       </div>
     </header>

@@ -71,8 +71,8 @@ body { margin: 0; }
   font-weight: 700;
   white-space: nowrap;
 }
-.site-button-quiet { border-color: #dcd5ea; background: #fff; }
-.site-button-quiet:hover { background: var(--site-lavender); }
+.motion-site .site-button-login { background: #4e52e5; color: #fff; }
+.motion-site .site-button-login:hover { background: #3e43c7; }
 .motion-site .site-button-primary { min-height: 54px; padding-inline: 21px; background: var(--site-violet); color: #fff; }
 .motion-site .site-button-primary:hover { background: #472da9; }
 
@@ -229,8 +229,61 @@ body { margin: 0; }
 @media (max-width: 360px) {
   .site-wrap { width: calc(100% - 32px); }
   .site-nav-actions { gap: 4px; }
-  .site-button-quiet { padding-inline: 10px; }
+  .site-button-login { padding-inline: 10px; }
   .site-nav .site-brand img { width: 100px; }
   .week-heading { padding-inline: 13px; }
   .calendar-event { padding-inline: 5px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:has(.motion-site) { scroll-behavior: smooth; }
+
+  .hero-copy { animation: site-rise 480ms cubic-bezier(.22, 1, .36, 1) both; }
+  .week-preview { animation: site-rise 600ms 90ms cubic-bezier(.22, 1, .36, 1) both; }
+
+  .site-button {
+    transition: background-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
+  }
+  .site-button span { transition: transform 180ms ease; }
+  .motion-site :is(.desktop-nav a, .site-footer a, .faq-grid summary) { transition: color 180ms ease; }
+
+  .mobile-nav[open] nav { animation: site-menu-in 170ms ease-out both; }
+
+  @media (hover: hover) {
+    .site-button:hover { transform: translateY(-2px); box-shadow: 0 8px 18px #33217428; }
+    .site-button-login:hover span { transform: translate(2px, -2px); }
+    .site-button-primary:hover span { transform: translateY(2px); }
+    .faq-grid summary:hover { color: var(--site-violet); }
+  }
+
+  @supports (animation-timeline: view()) and (animation-range: entry 0% entry 100%) {
+    .workflow > li, .feature-grid dl > div, .faq-grid details {
+      animation: site-rise linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 95%;
+    }
+  }
+
+  @supports selector(::details-content) {
+    @supports (interpolate-size: allow-keywords) {
+      .faq-grid details { interpolate-size: allow-keywords; }
+      .faq-grid details::details-content {
+        block-size: 0;
+        overflow: clip;
+        opacity: 0;
+        transition: block-size 240ms ease, opacity 180ms ease, content-visibility 240ms allow-discrete;
+      }
+      .faq-grid details[open]::details-content { block-size: auto; opacity: 1; }
+    }
+  }
+
+  @keyframes site-rise {
+    from { opacity: .7; transform: translateY(12px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  @keyframes site-menu-in {
+    from { opacity: 0; transform: translateY(-5px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
 }
