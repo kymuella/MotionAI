@@ -72,8 +72,8 @@ body { margin: 0; }
   font-weight: 700;
   white-space: nowrap;
 }
-.motion-site .site-button-login { background: var(--site-blue); color: #fff; }
-.motion-site .site-button-login:hover { background: #1e395b; }
+.motion-site .site-button-login { background: var(--site-violet); color: #fff; }
+.motion-site .site-button-login:hover { background: #472da9; }
 .motion-site .site-button-primary { min-height: 54px; padding-inline: 21px; background: var(--site-violet); color: #fff; }
 .motion-site .site-button-primary:hover { background: #472da9; }
 
