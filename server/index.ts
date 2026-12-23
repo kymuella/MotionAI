@@ -14,6 +14,7 @@ import {mountMcpEndpoint} from './features/accountability/voiceos/httpEndpoint';
 import type { ServiceName } from '../shared/services';
 import {calendarConnections} from './core/calendarConnections';
 import {decodeBootstrap} from './core/bootstrap';
+import { calendarReturn, siteRoutes } from '../shared/siteRoutes';
 
 const store = await openStore(undefined,{dateMode:process.env.NODE_ENV==='test'&&process.env.MOTION_TEST_CLOCK==='stored'?'stored':'live',...(process.env.MOTION_BOOTSTRAP_SNAPSHOT?{bootstrap:decodeBootstrap(process.env.MOTION_BOOTSTRAP_SNAPSHOT)}:{})});
 
@@ -69,7 +70,17 @@ app.get('/api/documents/:id', (req, res, next) => {
     res.type('application/octet-stream').sendFile(resolve(store.uploadDirectory, document.blob));
   } catch (e) { next(e); }
 });
-app.use(express.static(resolve('dist')));
+const frontend = resolve('dist');
+app.get(siteRoutes.home, (req, res, next) => {
+  const calendar = calendarReturn(req.query.calendar);
+  if (!calendar) return next();
+  res.redirect(siteRoutes.planner + '?calendar=' + calendar);
+});
+app.get([siteRoutes.login, siteRoutes.planner], (_req, res) => {
+  res.setHeader('X-Robots-Tag', 'noindex');
+  res.sendFile(resolve(frontend, 'index.html'));
+});
+app.use(express.static(frontend));
 app.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
   const code = error instanceof ServiceError || error instanceof ToolError ? error.code : error instanceof ZodError ? 'INVALID_INPUT' : 'INTERNAL_ERROR';
   const message = error instanceof Error ? error.message : 'Request failed.';

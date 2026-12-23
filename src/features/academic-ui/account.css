@@ -7,6 +7,9 @@
 .signin-art .landscape{width:112%;height:100%;display:block;right:-10%;top:0;opacity:1}
 .signin-box form{padding:30px clamp(22px,7vw,38px) 38px}
 .signin-box h1{font-size:30px}
+.signin-home{display:inline-block;margin-bottom:14px;color:var(--accent);font-size:.9rem;font-weight:650;text-decoration:none}
+.signin-home:hover{text-decoration:underline}
+.signin-home:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
 .signin-box p{color:var(--muted);margin-top:6px}
 .signin-box label{margin:21px 0 6px}
 .signin-box input:not([type=checkbox]){min-height:48px;font-size:16px;border-radius:12px}

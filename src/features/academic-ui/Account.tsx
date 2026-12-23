@@ -4,6 +4,7 @@ import {Modal} from './Workflows';
 import type {Removal,StudentContext} from '../../../shared/types';
 import logo from './primary-horizontal.svg';
 import reverse from './reverse-horizontal.svg';
+import { plannerEntry, siteRoutes } from '../../../shared/siteRoutes';
 import './account.css';
 
 function clearLocal(all:boolean){
@@ -17,23 +18,37 @@ export async function logout(){
   const result=await fetch('/api/logout',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
   if(!result.ok)throw Error('Sign out failed. Please retry.');
   clearLocal(false);
-  location.replace('/');
+  location.replace(siteRoutes.home);
 }
-export function Account({children}:{children:ReactNode}){
+export function Account({children,page}:{children:ReactNode;page:'login'|'planner'}){
   const [status,set]=useState<'checking'|'ready'|'setup'|'offline'|'signed'>('checking');
   const [visible,show]=useState(false);
   const [pending,wait]=useState(false);
-  const [error,report]=useState('');
+  const [error,report]=useState(() => new URLSearchParams(location.search).get('expired') === '1' ? 'Your session ended. Sign in again.' : '');
   useEffect(()=>{
     let current=true;
     try{document.documentElement.dataset.appearance=localStorage.getItem('motion-appearance')||'original'}catch{}
-    fetch('/api/session').then(r=>r.json()).then(info=>{
-      if(current)set(info.signedIn?'signed':info.configured?'ready':'setup');
-    }).catch(()=>{if(current)set('offline')});
-    const expired=()=>{clearLocal(false);set('ready');show(false);report('Your session ended. Sign in again.')};
+    fetch('/api/session').then(response => {
+      if (!response.ok) throw new Error('Could not check session.');
+      return response.json();
+    }).then(info => {
+      if (!current) return;
+      if (page === 'planner' && !info.signedIn) {
+        location.replace(plannerEntry(siteRoutes.login, location.search));
+      } else if (page === 'login' && info.signedIn) {
+        location.replace(plannerEntry(siteRoutes.planner, location.search));
+      } else {
+        set(info.signedIn ? 'signed' : info.configured ? 'ready' : 'setup');
+      }
+    }).catch(() => { if (current) set('offline'); });
+    const expired = () => {
+      clearLocal(false);
+      set('checking');
+      location.replace(plannerEntry(siteRoutes.login, location.search, true));
+    };
     window.addEventListener('motion:expired',expired);
     return ()=>{current=false;window.removeEventListener('motion:expired',expired)};
-  },[]);
+  },[page]);
   async function login(e:FormEvent<HTMLFormElement>){
     e.preventDefault();
     if(pending)return;
@@ -41,7 +56,7 @@ export function Account({children}:{children:ReactNode}){
     report('');wait(true);
     try{
       const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.fromEntries(values))});
-      if(r.ok){show(false);set('signed')}
+      if(r.ok){location.replace(plannerEntry(siteRoutes.planner, location.search));return}
       else report(r.status===429?'Too many attempts. Try again in a few minutes.':r.status===401?'Check your username and password.':'Sign-in is unavailable. Please try again.');
     }catch{report('Could not reach Motion. Check your connection.')}
     finally{wait(false)}
@@ -51,6 +66,7 @@ export function Account({children}:{children:ReactNode}){
     <section className="signin-box">
       <div className="signin-art"><Landscape/><img src={document.documentElement.dataset.appearance==='dark'?reverse:logo} alt="Motion"/></div>
       <form onSubmit={login}>
+        <a className="signin-home" href={siteRoutes.home}>← Back to Motion</a>
         <h1>Sign in</h1>
         {status==='ready'?<>
           <p>Pick up where you left off.</p>
@@ -98,7 +114,7 @@ export function Privacy({s,locked}:{s:StudentContext;locked:boolean}){
       const r=await fetch('/api/erase',{method:'POST',headers:{'Content-Type':'application/json','X-Semester-Id':s.semester.id},body:JSON.stringify({kind,id,revision,confirmation:text})});
       if(!r.ok)throw Error();
       clearLocal(kind==='all');
-      location.replace('/');
+      location.replace(siteRoutes.planner);
     }catch{report('Could not verify deletion. Reload the planner before trying again.');wait(false)}
   }
   return <Modal title={title} busy={working} close={()=>choose(undefined)}>

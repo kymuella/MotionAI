@@ -1,9 +1,16 @@
-import React from 'react';
 import { createRoot } from 'react-dom/client';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import {Account} from './features/academic-ui/Account';
-import App from './features/academic-ui/App';
-import './features/academic-ui/styles.css';
-const client = new QueryClient();
-window.addEventListener('motion:expired',()=>client.clear());
-createRoot(document.getElementById('root')!).render(<React.StrictMode><QueryClientProvider client={client}><Account><App/></Account></QueryClientProvider></React.StrictMode>);
+import { calendarReturn, plannerEntry, siteRoutes } from '../shared/siteRoutes';
+
+const root = createRoot(document.getElementById('root')!);
+const path = window.location.pathname.replace(/\/+$/, '') || siteRoutes.home;
+const legacyCalendarReturn = path === siteRoutes.home && calendarReturn(new URLSearchParams(window.location.search).get('calendar'));
+
+if (legacyCalendarReturn) {
+  window.location.replace(plannerEntry(siteRoutes.planner, window.location.search));
+} else if (path === siteRoutes.login || path === siteRoutes.planner) {
+  const page = path === siteRoutes.login ? 'login' : 'planner';
+  document.title = page === 'login' ? 'Log in | Motion' : 'Planner | Motion';
+  import('./plannerEntry').then(({ PlannerEntry }) => root.render(<PlannerEntry page={page} />));
+} else {
+  import('./features/home/Home').then(({ Home }) => root.render(<Home />));
+}
