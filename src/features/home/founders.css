@@ -41,12 +41,12 @@
 .founder-photo-tight img { transform: scale(1.76); transform-origin: 50% 18%; }
 .founder-details { padding: 20px 22px 24px; }
 .founder-details h2 { margin-bottom: 9px; font-size: clamp(1.55rem, 2.8vw, 2.18rem); }
-.founder-details a {
+.motion-site .founder-details a {
   display: inline-flex;
   align-items: center;
   gap: 8px;
   min-height: 44px;
-  color: var(--site-blue);
+  color: var(--site-violet);
   font-size: .9rem;
   font-weight: 750;
 }
