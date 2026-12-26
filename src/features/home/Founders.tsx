@@ -1,6 +1,6 @@
 import { PublicLayout } from './PublicLayout';
 import anthony from './portraits/anthony-weinhofer.png';
-import kyle from './portraits/kyle-muella.jpg';
+import kyle from './portraits/kyle-muella.webp';
 import jasmine from './portraits/jasmine-montrichard.png';
 import './founders.css';
 
@@ -13,7 +13,7 @@ type Founder = {
 
 const founders: Founder[] = [
   { name: 'Anthony Weinhofer', photo: anthony, linkedIn: 'https://www.linkedin.com/in/anthonyweinhofer/' },
-  { name: 'Kyle Muella', photo: kyle, crop: 'tight', linkedIn: 'https://www.linkedin.com/in/kyle-muella/' },
+  { name: 'Kyle Muella', photo: kyle, linkedIn: 'https://www.linkedin.com/in/kyle-muella/' },
   { name: 'Jasmine Montrichard', photo: jasmine, linkedIn: 'https://www.linkedin.com/in/jasminemontrichard/' },
 ];
 
